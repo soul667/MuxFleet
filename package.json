@@ -1,0 +1,9 @@
+{
+  "name": "muxfleet",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "desktop": "cd desktop && bun run tauri dev",
+    "tauri": "cd desktop && bun run tauri"
+  }
+}
