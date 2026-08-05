@@ -25,6 +25,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_servers,
+            commands::connect_all,
             commands::apply_workspace,
             commands::snapshot,
             commands::start_task,

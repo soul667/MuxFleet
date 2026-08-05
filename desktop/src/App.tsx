@@ -1,24 +1,23 @@
 import { useEffect } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { useServerStore } from "./stores/serverStore";
+import { useMuxStore } from "./stores/serverStore";
 import { Sidebar } from "./components/Sidebar";
 import { WorkspacePane } from "./components/WorkspacePane";
-import { TerminalPane } from "./components/TerminalPane";
 
 export default function App() {
-  const servers = useServerStore((s) => s.servers);
+  const servers = useMuxStore((s) => s.servers);
 
   useEffect(() => {
-    invoke<string[]>("list_servers").then((s) =>
-      useServerStore.getState().setServers(s),
+    useMuxStore.getState().connectAll().then(() =>
+      useMuxStore.getState().refresh(),
     );
+    const timer = setInterval(() => useMuxStore.getState().refresh(), 3000);
+    return () => clearInterval(timer);
   }, []);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-neutral-950 text-neutral-100">
       <Sidebar servers={servers} />
       <WorkspacePane />
-      <TerminalPane />
     </div>
   );
 }

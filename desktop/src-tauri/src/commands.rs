@@ -3,28 +3,55 @@
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 
+use crate::agent;
 use crate::workspace;
 use crate::AppState;
-
 #[tauri::command]
 pub fn list_servers(_state: State<AppState>) -> Vec<String> {
     // First version: a fixed alias list from config. Expands later.
     vec!["a6k".to_string(), "sim01".to_string(), "a100".to_string()]
 }
 
+/// Establish agent control connections. The "local" alias runs the agent
+/// locally (vertical slice); remote aliases are listed but not connected until
+/// configured (avoids stray ssh subprocesses on startup).
+#[tauri::command]
+pub fn connect_all(state: State<AppState>) -> Result<Vec<Value>, String> {
+    let mut out = Vec::new();
+    let local = agent::local_agent_command();
+    for alias in ["local", "a6k", "sim01", "a100"] {
+        if alias == "local" {
+            match state.agents.lock().unwrap().connect(alias, &local) {
+                Ok(()) => out.push(json!({"server": alias, "connected": true})),
+                Err(e) => out.push(json!({"server": alias, "connected": false, "error": e})),
+            }
+        } else {
+            out.push(json!({"server": alias, "connected": false, "note": "not configured"}));
+        }
+    }
+    Ok(out)
+}
+
+/// Ask each connected agent for its snapshot.
 #[tauri::command]
 pub async fn snapshot(app: AppHandle) -> Result<Value, String> {
     let state = app.state::<AppState>();
-    let aliases = vec!["a6k".to_string(), "sim01".to_string(), "a100".to_string()];
+    let aliases = vec![
+        "local".to_string(),
+        "a6k".to_string(),
+        "sim01".to_string(),
+        "a100".to_string(),
+    ];
     let mut out = Vec::new();
     for alias in aliases {
         let result = state
             .agents
             .lock()
             .unwrap()
-            .call(&alias, "snapshot", json!({"prefix": "muxfleet__"}));        match result {
-            Ok(tasks) => out.push(json!({"server": alias, "tasks": tasks})),
-            Err(e) => out.push(json!({"server": alias, "error": e})),
+            .call(&alias, "snapshot", json!({"prefix": "muxfleet__"}));
+        match result {
+            Ok(tasks) => out.push(json!({"server": alias, "tasks": tasks, "ok": true})),
+            Err(e) => out.push(json!({"server": alias, "error": e, "ok": false})),
         }
     }
     Ok(json!(out))
@@ -32,24 +59,47 @@ pub async fn snapshot(app: AppHandle) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn apply_workspace(app: AppHandle) -> Result<Value, String> {
-    // Placeholder: load workspace YAML and ensure tasks per host.
-    let state = app.state::<AppState>();
+    // Demo workspace. Later loaded from local YAML files.
     let ws = workspace::Workspace {
         name: "r2s2r".into(),
-        tasks: vec![workspace::Task {
-            id: "codex".into(),
-            name: "Codex".into(),
-            host: "a6k".into(),
-            cwd: "~/R2S2R".into(),
-            command: "codex".into(),
-            autostart: true,
-        }],
+        tasks: vec![
+            workspace::Task {
+                id: "codex".into(),
+                name: "Codex".into(),
+                host: "local".into(),
+                cwd: "~".into(),
+                command: "while true; do echo \"codex tick $(date +%T)\"; sleep 2; done".into(),
+                autostart: true,
+            },
+            workspace::Task {
+                id: "training".into(),
+                name: "Training".into(),
+                host: "local".into(),
+                cwd: "~".into(),
+                command: "for i in 1 2 3 4 5; do echo \"epoch $i\"; sleep 1; done".into(),
+                autostart: true,
+            },
+            workspace::Task {
+                id: "gpu".into(),
+                name: "GPU".into(),
+                host: "local".into(),
+                cwd: "~".into(),
+                command: "watch -n 1 'nvidia-smi 2>/dev/null || echo no-gpu'".into(),
+                autostart: false,
+            },
+        ],
     };
+
+    let state = app.state::<AppState>();
     let mut results = Vec::new();
     let mut hosts: Vec<&str> = ws.tasks.iter().map(|t| t.host.as_str()).collect();
     hosts.sort();
     hosts.dedup();
     for host in hosts {
+        if !state.agents.lock().unwrap().is_connected(host) {
+            results.push(json!({"server": host, "error": "not connected"}));
+            continue;
+        }
         for task in ws.tasks_for(host) {
             let session = ws.session_name(&task.id);
             let r = state.agents.lock().unwrap().call(
@@ -57,7 +107,7 @@ pub async fn apply_workspace(app: AppHandle) -> Result<Value, String> {
                 "ensure_task",
                 json!({"session": session, "cwd": task.cwd, "command": task.command}),
             );
-            results.push(r);
+            results.push(r.unwrap_or_else(|e| json!({"error": e})));
         }
     }
     Ok(json!(results))

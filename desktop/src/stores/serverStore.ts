@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { invoke } from "@tauri-apps/api/core";
 
 export interface TaskState {
   session: string;
@@ -7,24 +8,83 @@ export interface TaskState {
   state: "missing" | "running" | "idle" | "exited";
   command: string | null;
   cwd: string | null;
+  server: string;
 }
 
-interface ServerStore {
+export interface ConnState {
+  server: string;
+  connected: boolean;
+  error?: string;
+}
+
+interface MuxState {
   servers: string[];
-  setServers: (servers: string[]) => void;
-}
-
-export const useServerStore = create<ServerStore>((set) => ({
-  servers: [],
-  setServers: (servers) => set({ servers }),
-}));
-
-interface WorkspaceStore {
+  connections: ConnState[];
   tasks: TaskState[];
-  setTasks: (tasks: TaskState[]) => void;
+  connecting: boolean;
+  applying: boolean;
+  setServers: (servers: string[]) => void;
+  connectAll: () => Promise<void>;
+  refresh: () => Promise<void>;
+  applyWorkspace: () => Promise<void>;
+  startTask: (server: string, session: string, command: string) => Promise<void>;
+  stopTask: (server: string, session: string) => Promise<void>;
 }
 
-export const useWorkspaceStore = create<WorkspaceStore>((set) => ({
+const CONFIGURED = ["local", "a6k", "sim01", "a100"];
+
+export const useMuxStore = create<MuxState>((set, get) => ({
+  servers: CONFIGURED,
+  connections: [],
   tasks: [],
-  setTasks: (tasks) => set({ tasks }),
+  connecting: false,
+  applying: false,
+
+  setServers: (servers) => set({ servers }),
+
+  connectAll: async () => {
+    set({ connecting: true });
+    try {
+      const res = (await invoke<ConnState[]>("connect_all")) ?? [];
+      set({ connections: res });
+    } finally {
+      set({ connecting: false });
+    }
+  },
+
+  refresh: async () => {
+    try {
+      const snap = (await invoke<any[]>("snapshot")) ?? [];
+      const tasks: TaskState[] = [];
+      for (const s of snap) {
+        if (!s.ok) continue;
+        for (const t of s.tasks ?? []) {
+          tasks.push({ ...t, server: s.server });
+        }
+      }
+      set({ tasks });
+    } catch (e) {
+      console.error("refresh failed", e);
+    }
+  },
+
+  applyWorkspace: async () => {
+    set({ applying: true });
+    try {
+      await invoke("apply_workspace");
+      await get().refresh();
+    } finally {
+      set({ applying: false });
+    }
+  },
+
+  startTask: async (server, session, command) => {
+    await invoke("start_task", { server, session, command });
+    await get().refresh();
+  },
+
+  stopTask: async (server, session) => {
+    await invoke("stop_task", { server, session });
+    await get().refresh();
+  },
 }));
