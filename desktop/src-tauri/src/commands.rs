@@ -167,3 +167,33 @@ pub async fn open_terminal(
         let _ = on_event.send(data.to_vec());
     })
 }
+
+/// Write raw input bytes to an open terminal.
+#[tauri::command]
+pub async fn terminal_write(
+    app: AppHandle,
+    id: u64,
+    data: Vec<u8>,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    state.ptys.lock().unwrap().write(id, &data)
+}
+
+/// Resize an open terminal's PTY.
+#[tauri::command]
+pub async fn terminal_resize(
+    app: AppHandle,
+    id: u64,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    state.ptys.lock().unwrap().resize(id, cols, rows)
+}
+
+/// Close an open terminal.
+#[tauri::command]
+pub async fn terminal_close(app: AppHandle, id: u64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    state.ptys.lock().unwrap().close(id)
+}

@@ -32,6 +32,9 @@ pub fn run() {
             commands::stop_task,
             commands::restart_task,
             commands::open_terminal,
+            commands::terminal_write,
+            commands::terminal_resize,
+            commands::terminal_close,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MuxFleet");
