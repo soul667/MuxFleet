@@ -3,12 +3,11 @@
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 
-use crate::agent::AgentRegistry;
-use crate::pty::PtyRegistry;
-use crate::{AppState, workspace};
+use crate::workspace;
+use crate::AppState;
 
 #[tauri::command]
-pub fn list_servers(state: State<AppState>) -> Vec<String> {
+pub fn list_servers(_state: State<AppState>) -> Vec<String> {
     // First version: a fixed alias list from config. Expands later.
     vec!["a6k".to_string(), "sim01".to_string(), "a100".to_string()]
 }
@@ -16,12 +15,16 @@ pub fn list_servers(state: State<AppState>) -> Vec<String> {
 #[tauri::command]
 pub async fn snapshot(app: AppHandle) -> Result<Value, String> {
     let state = app.state::<AppState>();
-    let aliases = list_servers(state).clone();
+    let aliases = vec!["a6k".to_string(), "sim01".to_string(), "a100".to_string()];
     let mut out = Vec::new();
     for alias in aliases {
-        if let Some(conn) = state.agents.lock().unwrap().get(&alias) {
-            let tasks = conn.call("snapshot", json!({"prefix": "muxfleet__"}))?;
-            out.push(json!({"server": alias, "tasks": tasks}));
+        let result = state
+            .agents
+            .lock()
+            .unwrap()
+            .call(&alias, "snapshot", json!({"prefix": "muxfleet__"}));        match result {
+            Ok(tasks) => out.push(json!({"server": alias, "tasks": tasks})),
+            Err(e) => out.push(json!({"server": alias, "error": e})),
         }
     }
     Ok(json!(out))
@@ -43,56 +46,61 @@ pub async fn apply_workspace(app: AppHandle) -> Result<Value, String> {
         }],
     };
     let mut results = Vec::new();
-    for host in ws.tasks.iter().map(|t| t.host.clone()).collect::<std::collections::HashSet<_>>() {
-        if let Some(conn) = state.agents.lock().unwrap().get(&host) {
-            for task in ws.tasks_for(&host) {
-                let session = ws.session_name(&task.id);
-                let r = conn.call(
-                    "ensure_task",
-                    json!({"session": session, "cwd": task.cwd, "command": task.command}),
-                )?;
-                results.push(r);
-            }
+    let mut hosts: Vec<&str> = ws.tasks.iter().map(|t| t.host.as_str()).collect();
+    hosts.sort();
+    hosts.dedup();
+    for host in hosts {
+        for task in ws.tasks_for(host) {
+            let session = ws.session_name(&task.id);
+            let r = state.agents.lock().unwrap().call(
+                host,
+                "ensure_task",
+                json!({"session": session, "cwd": task.cwd, "command": task.command}),
+            );
+            results.push(r);
         }
     }
     Ok(json!(results))
 }
 
 #[tauri::command]
-pub async fn start_task(app: AppHandle, server: String, session: String, command: String) -> Result<Value, String> {
+pub async fn start_task(
+    app: AppHandle,
+    server: String,
+    session: String,
+    command: String,
+) -> Result<Value, String> {
     let state = app.state::<AppState>();
-    let conn = state
-        .agents
-        .lock()
-        .unwrap()
-        .get(&server)
-        .ok_or_else(|| format!("no agent connection for {server}"))?;
-    conn.call("ensure_task", json!({"session": session, "cwd": "~", "command": command}))
+    let registry = state.agents.lock().unwrap();
+    registry.call(
+        &server,
+        "ensure_task",
+        json!({"session": session, "cwd": "~", "command": command}),
+    )
 }
 
 #[tauri::command]
 pub async fn stop_task(app: AppHandle, server: String, session: String) -> Result<Value, String> {
     let state = app.state::<AppState>();
-    let conn = state
-        .agents
-        .lock()
-        .unwrap()
-        .get(&server)
-        .ok_or_else(|| format!("no agent connection for {server}"))?;
-    conn.call("kill_task", json!({"session": session}))
+    let registry = state.agents.lock().unwrap();
+    registry.call(&server, "kill_task", json!({"session": session}))
 }
 
 #[tauri::command]
-pub async fn restart_task(app: AppHandle, server: String, session: String, command: String) -> Result<Value, String> {
+pub async fn restart_task(
+    app: AppHandle,
+    server: String,
+    session: String,
+    command: String,
+) -> Result<Value, String> {
     let state = app.state::<AppState>();
-    let conn = state
-        .agents
-        .lock()
-        .unwrap()
-        .get(&server)
-        .ok_or_else(|| format!("no agent connection for {server}"))?;
-    conn.call("kill_task", json!({"session": session}))?;
-    conn.call("ensure_task", json!({"session": session, "cwd": "~", "command": command}))
+    let registry = state.agents.lock().unwrap();
+    registry.call(&server, "kill_task", json!({"session": session}))?;
+    registry.call(
+        &server,
+        "ensure_task",
+        json!({"session": session, "cwd": "~", "command": command}),
+    )
 }
 
 #[tauri::command]
@@ -103,9 +111,9 @@ pub async fn open_terminal(
     on_event: tauri::ipc::Channel<Vec<u8>>,
 ) -> Result<u64, String> {
     let state = app.state::<AppState>();
-    let registry = PtyRegistry::default();
+    let registry = state.ptys.lock().unwrap();
     registry.open(&server, &session, move |id, data| {
-        let _ = on_event.send(data.to_vec());
         let _ = id;
+        let _ = on_event.send(data.to_vec());
     })
 }

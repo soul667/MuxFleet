@@ -6,12 +6,12 @@ pub mod store;
 pub mod workspace;
 
 use std::sync::Mutex;
-use tauri::Manager;
 
 /// Shared application state handed to Tauri commands.
 pub struct AppState {
     pub store: Mutex<store::Store>,
     pub agents: Mutex<agent::AgentRegistry>,
+    pub ptys: Mutex<pty::PtyRegistry>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -21,6 +21,7 @@ pub fn run() {
         .manage(AppState {
             store: Mutex::new(store),
             agents: Mutex::new(agent::AgentRegistry::default()),
+            ptys: Mutex::new(pty::PtyRegistry::default()),
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_servers,
@@ -31,14 +32,6 @@ pub fn run() {
             commands::restart_task,
             commands::open_terminal,
         ])
-        .setup(|app| {
-            // Reconcile workspaces on startup (best effort).
-            let handle = app.handle();
-            tauri::async_runtime::spawn(async move {
-                let _ = commands::snapshot(handle.clone()).await;
-            });
-            Ok(())
-        })
         .run(tauri::generate_context!())
         .expect("error while running MuxFleet");
 }

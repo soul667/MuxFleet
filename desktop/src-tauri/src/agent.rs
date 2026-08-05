@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, ChildStdout};
+use std::process::{Child, ChildStdin};
 use std::sync::Mutex;
 
 pub struct AgentConnection {
@@ -19,12 +19,11 @@ pub struct AgentRegistry {
 }
 
 impl AgentRegistry {
-    pub fn get(&self, alias: &str) -> Option<std::sync::MutexGuard<'_, AgentConnection>> {
-        self.connections
-            .lock()
-            .unwrap()
-            .get(alias)
-            .map(|c| c.lock().unwrap())
+    /// Call a method on the connection for `alias`.
+    pub fn call(&self, alias: &str, method: &str, params: Value) -> Result<Value, String> {
+        let map = self.connections.lock().unwrap();
+        let conn = map.get(alias).ok_or_else(|| format!("no agent connection for {alias}"))?;
+        conn.call(method, params)
     }
 }
 

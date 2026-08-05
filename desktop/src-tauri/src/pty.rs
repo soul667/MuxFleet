@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufReader, Read, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 pub struct TerminalHandle {
@@ -17,6 +17,7 @@ pub struct TerminalHandle {
     stdin: Mutex<ChildStdin>,
 }
 
+#[derive(Default)]
 pub struct PtyRegistry {
     terminals: Mutex<HashMap<u64, Arc<TerminalHandle>>>,
     next_id: Mutex<u64>,
@@ -29,7 +30,7 @@ impl PtyRegistry {
         session: &str,
         mut on_output: impl FnMut(u64, &[u8]) + Send + 'static,
     ) -> Result<u64, String> {
-        let child = Command::new("ssh")
+        let mut child = Command::new("ssh")
             .args(["-tt", "-o", "BatchMode=yes", alias])
             .arg("--")
             .args(["exec", "tmux", "-L", "muxfleet", "attach-session", "-t", session])

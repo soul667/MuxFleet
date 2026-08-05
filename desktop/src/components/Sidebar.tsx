@@ -1,5 +1,3 @@
-import { useServerStore } from "../stores/serverStore";
-
 export function Sidebar({ servers }: { servers: string[] }) {
   return (
     <aside className="flex w-56 flex-col border-r border-neutral-800 bg-neutral-900">
