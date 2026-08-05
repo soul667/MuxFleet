@@ -6,7 +6,6 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import "@mantine/core/styles.css";
 import { useMuxStore } from "./stores/serverStore";
 import { Sidebar } from "./components/Sidebar";
 import { WorkspacePane } from "./components/WorkspacePane";
