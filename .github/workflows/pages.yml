@@ -1,0 +1,61 @@
+# Publish the generated documentation site to the `pages` branch using a git
+# worktree, so builds never touch the checked-out working tree and there is no
+# merge race with concurrent pushes.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    name: Deploy docs via worktree
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare docs output
+        run: |
+          mkdir -p public
+          cp README.md public/index.md
+
+      - name: Deploy to pages branch (git worktree)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          DEPLOY=public
+          WORKTREE=$(mktemp -d)
+
+          # Fetch or create the orphan 'pages' branch.
+          if git ls-remote --exit-code --heads origin pages >/dev/null 2>&1; then
+            git fetch origin pages
+            git worktree add "$WORKTREE" origin/pages
+          else
+            git worktree add --detach "$WORKTREE"
+            (cd "$WORKTREE" && git checkout --orphan pages && git rm -rfq . 2>/dev/null || true)
+          fi
+
+          # Bring only the built site over, keep the branch history of other files.
+          rm -rf "${WORKTREE:?}/"*
+          cp -r "$DEPLOY"/. "$WORKTREE"/
+          echo "muxfleet.pages" > "$WORKTREE/.nojekyll"
+
+          (cd "$WORKTREE"
+           git add -A
+           if git diff --cached --quiet; then
+             echo "No changes to publish."
+           else
+             git commit -m "deploy: docs (worktree build) $(date -u +%FT%TZ)"
+             git push origin HEAD:pages
+           fi)

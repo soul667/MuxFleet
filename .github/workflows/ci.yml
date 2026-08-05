@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  agent:
+    name: Agent (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - name: Install tmux
+        run: sudo apt-get update && sudo apt-get install -y tmux
+      - name: Sync
+        run: uv sync
+      - name: Doctor
+        run: uv run muxfleet-agent doctor
+      - name: Protocol smoke test
+        run: |
+          printf '%s\n' \
+            '{"id":1,"method":"hello","params":{}}' \
+            '{"id":2,"method":"ensure_task","params":{"session":"muxfleet__ci__smoke","cwd":"~","command":"echo ci-ok"}}' \
+            '{"id":3,"method":"snapshot","params":{"prefix":"muxfleet__"}}' \
+            '{"id":4,"method":"kill_task","params":{"session":"muxfleet__ci__smoke"}}' \
+            | uv run muxfleet-agent serve --stdio
+
+  format:
+    name: Format (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uvx ruff format --check .
+      - run: uvx ruff check .
