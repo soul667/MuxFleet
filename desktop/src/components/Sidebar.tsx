@@ -1,42 +1,61 @@
+import { Badge, Group, ScrollArea, Stack, Text, ThemeIcon } from "@mantine/core";
+import { IconFolder, IconServer, IconTerminal2 } from "@tabler/icons-react";
 import { useMuxStore } from "../stores/serverStore";
 
 export function Sidebar({ servers }: { servers: string[] }) {
   const connections = useMuxStore((s) => s.connections);
   const tasks = useMuxStore((s) => s.tasks);
   return (
-    <aside className="flex w-56 flex-col border-r border-neutral-800 bg-neutral-900">
-      <div className="border-b border-neutral-800 px-4 py-3 text-sm font-semibold">
-        MuxFleet
-      </div>
-      <div className="flex-1 overflow-y-auto p-2">
-        <div className="px-2 py-1 text-xs uppercase tracking-wide text-neutral-500">
+    <ScrollArea>
+      <Stack gap="xs" p="xs">
+        <Text size="xs" c="dimmed" tt="uppercase" fw={600} mt="xs">
           Workspaces
-        </div>
-        <div className="px-2 py-1 text-sm text-neutral-200">r2s2r</div>
-        <div className="mt-4 px-2 py-1 text-xs uppercase tracking-wide text-neutral-500">
+        </Text>
+        <Group gap="xs">
+          <ThemeIcon size="sm" variant="light" color="green" radius="sm">
+            <IconFolder size={14} />
+          </ThemeIcon>
+          <Text size="sm">r2s2r</Text>
+        </Group>
+
+        <Text size="xs" c="dimmed" tt="uppercase" fw={600} mt="md">
           Servers
-        </div>
+        </Text>
         {servers.map((s) => {
           const conn = connections.find((c) => c.server === s);
           const connected = conn?.connected ?? false;
           const running = tasks.filter((t) => t.server === s).length;
           return (
-            <div key={s} className="flex items-center justify-between px-2 py-1 text-sm">
-              <span className="flex items-center">
-                <span
-                  className={`mr-2 inline-block h-2 w-2 rounded-full ${
-                    connected ? "bg-emerald-500" : "bg-red-500"
-                  }`}
-                />
-                {s}
-              </span>
-              {connected && (
-                <span className="text-xs text-neutral-500">{running} tasks</span>
+            <Group key={s} gap="xs" justify="space-between" wrap="nowrap">
+              <Group gap="xs" wrap="nowrap">
+                <ThemeIcon size="sm" variant="light" radius="sm">
+                  <IconServer size={14} />
+                </ThemeIcon>
+                <Text size="sm">{s}</Text>
+              </Group>
+              {connected ? (
+                <Badge size="sm" color="green" variant="light">
+                  {running} tasks
+                </Badge>
+              ) : (
+                <Badge size="sm" color="red" variant="light">
+                  offline
+                </Badge>
               )}
-            </div>
+            </Group>
           );
         })}
-      </div>
-    </aside>
+
+        <Text size="xs" c="dimmed" tt="uppercase" fw={600} mt="md">
+          Terminals
+        </Text>
+        <Group gap="xs" c="dimmed">
+          <IconTerminal2 size={14} />
+          <Text size="sm" c="dimmed">
+            No open terminals
+          </Text>
+        </Group>
+      </Stack>
+    </ScrollArea>
   );
 }

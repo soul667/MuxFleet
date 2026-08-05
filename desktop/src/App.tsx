@@ -1,7 +1,16 @@
 import { useEffect } from "react";
+import {
+  AppShell,
+  ColorSchemeScript,
+  MantineProvider,
+  Stack,
+  Text,
+} from "@mantine/core";
+import "@mantine/core/styles.css";
 import { useMuxStore } from "./stores/serverStore";
 import { Sidebar } from "./components/Sidebar";
 import { WorkspacePane } from "./components/WorkspacePane";
+import { HeaderBar } from "./components/HeaderBar";
 
 export default function App() {
   const servers = useMuxStore((s) => s.servers);
@@ -15,9 +24,30 @@ export default function App() {
   }, []);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-neutral-950 text-neutral-100">
-      <Sidebar servers={servers} />
-      <WorkspacePane />
-    </div>
+    <>
+      <ColorSchemeScript defaultColorScheme="dark" />
+      <MantineProvider defaultColorScheme="dark">
+        <AppShell
+          header={{ height: 48 }}
+          navbar={{ width: 240, breakpoint: "sm" }}
+          padding="md"
+        >
+          <AppShell.Header>
+            <HeaderBar />
+          </AppShell.Header>
+          <AppShell.Navbar>
+            <Sidebar servers={servers} />
+          </AppShell.Navbar>
+          <AppShell.Main>
+            <Stack gap="md">
+              <Text c="dimmed" size="xs">
+                Manage tmux workspaces and terminals across your servers.
+              </Text>
+              <WorkspacePane />
+            </Stack>
+          </AppShell.Main>
+        </AppShell>
+      </MantineProvider>
+    </>
   );
 }

@@ -1,3 +1,13 @@
+import {
+  Badge,
+  Button,
+  Card,
+  Group,
+  SimpleGrid,
+  Stack,
+  Text,
+} from "@mantine/core";
+import { IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
 import { useMuxStore, type TaskState } from "../stores/serverStore";
 
 interface TaskDef {
@@ -38,6 +48,14 @@ function sessionName(ws: string, task: string) {
 
 const WS = "r2s2r";
 
+const STATE_BADGE: Record<string, [string, string]> = {
+  running: ["green", "Running"],
+  idle: ["blue", "Idle"],
+  exited: ["yellow", "Exited"],
+  missing: ["gray", "Missing"],
+  disconnected: ["red", "Disconnected"],
+};
+
 export function WorkspacePane() {
   const connections = useMuxStore((s) => s.connections);
   const tasks = useMuxStore((s) => s.tasks);
@@ -50,18 +68,25 @@ export function WorkspacePane() {
     tasks.find((t) => t.server === host && t.task === id);
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-neutral-800 p-3">
-        <span className="text-sm font-semibold">Workspace: {WS}</span>
-        <button
+    <Stack gap="md">
+      <Group justify="space-between">
+        <Group gap="xs">
+          <Text size="sm" fw={600}>
+            Workspace: {WS}
+          </Text>
+        </Group>
+        <Button
           onClick={applyWorkspace}
-          disabled={applying}
-          className="ml-auto rounded bg-emerald-700 px-3 py-1 text-xs font-medium hover:bg-emerald-600 disabled:opacity-50"
+          loading={applying}
+          size="xs"
+          variant="filled"
+          color="green"
         >
-          {applying ? "Applying..." : "Apply"}
-        </button>
-      </div>
-      <div className="flex flex-wrap gap-3 overflow-y-auto p-3">
+          Apply
+        </Button>
+      </Group>
+
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
         {WORKSPACE_TASKS.map((def) => (
           <TaskCard
             key={def.id}
@@ -76,8 +101,8 @@ export function WorkspacePane() {
             onStop={() => stopTask(def.host, sessionName(WS, def.id))}
           />
         ))}
-      </div>
-    </div>
+      </SimpleGrid>
+    </Stack>
   );
 }
 
@@ -95,49 +120,49 @@ function TaskCard({
   onStop: () => void;
 }) {
   const state = connected ? (actual?.state ?? "missing") : "disconnected";
+  const [color, label] = STATE_BADGE[state] ?? STATE_BADGE.missing;
   return (
-    <div className="w-64 rounded border border-neutral-800 bg-neutral-900 p-3">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-medium">{def.name}</span>
-        <StateBadge state={state} />
-      </div>
-      <div className="mt-1 truncate font-mono text-xs text-neutral-400">
+    <Card withBorder padding="md" radius="md">
+      <Group justify="space-between" mb="xs">
+        <Text fw={600} size="sm">
+          {def.name}
+        </Text>
+        <Badge color={color} variant="light" size="sm">
+          {label}
+        </Badge>
+      </Group>
+      <Text size="xs" c="dimmed" tt="uppercase">
         {def.host}
-      </div>
-      <div className="mt-1 truncate font-mono text-xs text-neutral-600">
+      </Text>
+      <Text
+        size="xs"
+        c="dimmed"
+        style={{ fontFamily: "monospace" }}
+        lineClamp={2}
+      >
         {def.command}
-      </div>
-      <div className="mt-2 flex gap-2">
-        <button
+      </Text>
+      <Group gap="xs" mt="md">
+        <Button
+          size="xs"
+          variant="light"
+          leftSection={<IconPlayerPlay size={14} />}
           onClick={onStart}
-          className="rounded bg-neutral-700 px-2 py-1 text-xs hover:bg-neutral-600"
+          disabled={!connected}
         >
           Start
-        </button>
-        <button
+        </Button>
+        <Button
+          size="xs"
+          variant="light"
+          color="red"
+          leftSection={<IconPlayerStop size={14} />}
           onClick={onStop}
-          className="rounded bg-neutral-700 px-2 py-1 text-xs hover:bg-neutral-600"
+          disabled={!connected}
         >
           Stop
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function StateBadge({ state }: { state: string }) {
-  const map: Record<string, [string, string]> = {
-    running: ["bg-emerald-500", "Running"],
-    idle: ["bg-sky-500", "Idle"],
-    exited: ["bg-amber-500", "Exited"],
-    missing: ["bg-neutral-600", "Missing"],
-    disconnected: ["bg-red-500", "Disconnected"],
-  };
-  const [dot, label] = map[state] ?? map.missing;
-  return (
-    <span className="flex items-center gap-1.5 text-xs text-neutral-300">
-      <span className={`h-2 w-2 rounded-full ${dot}`} />
-      {label}
-    </span>
+        </Button>
+      </Group>
+    </Card>
   );
 }
