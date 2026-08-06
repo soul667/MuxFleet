@@ -48,3 +48,4 @@ desktop/vscode-server/
 *.pem
 .env
 .env.*
+*.png
