@@ -242,19 +242,29 @@ function toUiMessages(
   return out;
 }
 
+function toolTitle(toolName: string, argsText: string): string {
+  if (!argsText.trim()) return "";
+  try {
+    const parsed = JSON.parse(argsText) as Record<string, unknown>;
+    if (typeof parsed.command === "string" && parsed.command) return parsed.command;
+    if (typeof parsed.file_path === "string" && parsed.file_path) return parsed.file_path;
+    if (typeof parsed.path === "string" && parsed.path) return parsed.path;
+    if (typeof parsed.file === "string" && parsed.file) return parsed.file;
+    if (typeof parsed.query === "string" && parsed.query) return parsed.query;
+    if (typeof parsed.url === "string" && parsed.url) return parsed.url;
+  } catch {
+    // not JSON — use the raw first line below
+  }
+  const line = argsText.split("\n")[0].trim().slice(0, 120);
+  return line === "{" || line === "" ? toolName : line;
+}
+
 function ToolCard({ part }: { part: ToolCallMessagePart }) {
   const [open, setOpen] = useState(false);
   const running = part.result === undefined;
   const status = part.isError ? "error" : running ? "running" : "completed";
   const Icon = toolIcon(part.toolName);
-  let command = "";
-  try {
-    const parsed = JSON.parse(part.argsText) as { command?: unknown };
-    if (parsed && typeof parsed.command === "string") command = parsed.command;
-  } catch {
-    // argsText is not JSON; fall back to its first line below
-  }
-  const title = command || part.argsText.split("\n")[0].slice(0, 120);
+  const title = toolTitle(part.toolName, part.argsText);
   const resultText =
     typeof part.result === "string" ? part.result : part.result !== undefined ? JSON.stringify(part.result, null, 2) : "";
   return (
@@ -265,7 +275,7 @@ function ToolCard({ part }: { part: ToolCallMessagePart }) {
             <Icon size={13} />
           </span>
           <span className="tool-card-name">{part.toolName}</span>
-          {title && <span className="tool-card-title">{title}</span>}
+          {title && title !== part.toolName && <span className="tool-card-title">{title}</span>}
           <span className={`tool-status-dot tool-status-${status}`} />
         </span>
         {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}

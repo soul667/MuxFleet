@@ -338,6 +338,9 @@ html[data-mantine-color-scheme="light"] .task-dot-disconnected {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  max-width: 880px;
+  width: 100%;
+  margin: 0 auto;
 }
 
 .chat-viewport {
@@ -1041,12 +1044,13 @@ html[data-mantine-color-scheme="light"] .tool-input {
 }
 
 .crepe-root .milkdown {
-  padding: 10px 14px;
+  padding: 10px 0;
   min-height: 320px;
-  max-height: 56vh;
-  overflow-y: auto;
 }
 
 .crepe-root .milkdown .editor-container {
+  max-width: 780px;
+  margin: 0 auto;
   min-height: 300px;
+  padding: 0 18px;
 }
