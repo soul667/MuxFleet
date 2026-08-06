@@ -83,11 +83,29 @@ impl AgentConnection {
             }
         });
 
-        Ok(conn)
+        match conn.call("hello", json!({})) {
+            Ok(_) => Ok(conn),
+            Err(error) => {
+                if let Ok(mut child) = conn._child.lock() {
+                    child.kill().ok();
+                }
+                Err(format!("agent {alias} did not become ready: {error}"))
+            }
+        }
     }
 
-    /// Send a JSON request and await its matching response.
+    /// Send a JSON request and await its matching response (30s timeout).
     pub fn call(&self, method: &str, params: Value) -> Result<Value, String> {
+        self.call_timeout(method, params, 30)
+    }
+
+    /// Send a JSON request with an explicit timeout in seconds.
+    pub fn call_timeout(
+        &self,
+        method: &str,
+        params: Value,
+        timeout_secs: u64,
+    ) -> Result<Value, String> {
         let id = {
             let mut n = self.next_id.lock().unwrap();
             *n += 1;
@@ -101,15 +119,31 @@ impl AgentConnection {
         line.push('\n');
         {
             let mut stdin = self.stdin.lock().unwrap();
-            stdin.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-            stdin.flush().map_err(|e| e.to_string())?;
+            if let Err(e) = stdin.write_all(line.as_bytes()).and_then(|_| stdin.flush()) {
+                self.pending.lock().unwrap().remove(&id);
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::BrokenPipe
+                        | std::io::ErrorKind::ConnectionReset
+                        | std::io::ErrorKind::ConnectionAborted
+                ) {
+                    return Err(format!("agent connection closed ({method})"));
+                }
+                return Err(e.to_string());
+            }
         }
 
-        rx.recv_timeout(std::time::Duration::from_secs(30))
+        rx.recv_timeout(std::time::Duration::from_secs(timeout_secs))
             .map_err(|_| {
                 self.pending.lock().unwrap().remove(&id);
                 format!("agent call {method} timed out")
             })?
+    }
+
+    pub fn shutdown(&self) {
+        if let Ok(mut child) = self._child.lock() {
+            child.kill().ok();
+        }
     }
 }
 
@@ -119,17 +153,36 @@ impl AgentRegistry {
     }
 
     pub fn call(&self, alias: &str, method: &str, params: Value) -> Result<Value, String> {
+        self.call_timeout(alias, method, params, 30)
+    }
+
+    /// Call with an explicit timeout; used by the periodic snapshot poller so
+    /// a slow host cannot pile up in-flight requests.
+    pub fn call_timeout(
+        &self,
+        alias: &str,
+        method: &str,
+        params: Value,
+        timeout_secs: u64,
+    ) -> Result<Value, String> {
         let conn = {
             let map = self.connections.lock().unwrap();
             map.get(alias).cloned()
         }
         .ok_or_else(|| format!("no agent connection for {alias}"))?;
-        conn.call(method, params)
+        conn.call_timeout(method, params, timeout_secs)
     }
 
     pub fn connect(&self, alias: &str, command: &[String]) -> Result<(), String> {
         let conn = AgentConnection::spawn(alias, command)?;
-        self.connections.lock().unwrap().insert(alias.to_string(), conn);
+        let previous = self
+            .connections
+            .lock()
+            .unwrap()
+            .insert(alias.to_string(), conn);
+        if let Some(previous) = previous {
+            previous.shutdown();
+        }
         Ok(())
     }
 }
@@ -144,8 +197,16 @@ pub fn local_agent_command() -> Vec<String> {
         .and_then(|p| p.to_str())
         .unwrap_or(".");
     let project = format!("{root}/pyproject.toml");
+    let uv = std::env::var_os("HOME")
+        .map(|home| std::path::PathBuf::from(home).join(".local/bin/uv"))
+        .filter(|path| path.exists())
+        .or_else(|| {
+            let path = std::path::PathBuf::from("/opt/homebrew/bin/uv");
+            path.exists().then_some(path)
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from("uv"));
     vec![
-        "uv".into(),
+        uv.to_string_lossy().into_owned(),
         "run".into(),
         "--project".into(),
         project,
@@ -158,8 +219,9 @@ pub fn local_agent_command() -> Vec<String> {
 /// Build the remote agent command that runs over `ssh -T <alias> -- ...`.
 pub fn ssh_agent_command(source: &str, version: &str) -> Vec<String> {
     vec![
-        "uvx".into(),
-        format!("--from {source}@{version}"),
+        "~/.local/bin/uvx".into(),
+        "--from".into(),
+        format!("{source}@{version}"),
         "muxfleet-agent".into(),
         "serve".into(),
         "--stdio".into(),
@@ -168,7 +230,18 @@ pub fn ssh_agent_command(source: &str, version: &str) -> Vec<String> {
 
 /// Build the full ssh argv for a remote control connection.
 pub fn ssh_control_argv(alias: &str, command: &[String]) -> Vec<String> {
-    let mut argv = vec!["ssh".into(), "-T".into(), "-o".into(), "BatchMode=yes".into(), alias.into(), "--".into()];
+    let mut argv = vec![
+        "ssh".into(),
+        "-T".into(),
+        "-o".into(),
+        "BatchMode=yes".into(),
+        "-o".into(),
+        "ClearAllForwardings=yes".into(),
+        "-o".into(),
+        "ConnectTimeout=8".into(),
+        alias.into(),
+        "--".into(),
+    ];
     argv.extend(command.iter().cloned());
     argv
 }

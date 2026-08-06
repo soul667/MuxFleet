@@ -10,14 +10,25 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@assistant-ui/react-markdown": "^0.14.8",
     "@mantine/core": "^9.5.1",
     "@mantine/hooks": "^9.5.1",
     "@tabler/icons-react": "^3.46.0",
     "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-http": "^2.5.9",
+    "@tiptap/extension-link": "^3.29.2",
+    "@tiptap/pm": "^3.29.2",
+    "@tiptap/react": "^3.29.2",
+    "@tiptap/starter-kit": "^3.29.2",
     "@xterm/xterm": "^5.5.0",
+    "assistant-ui": "^0.0.108",
+    "lucide-react": "^1.29.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "zustand": "^4.5.5"
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "tiptap-markdown": "^0.9.0",
+    "zustand": "^5"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",

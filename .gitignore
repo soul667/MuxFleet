@@ -16,6 +16,14 @@ desktop/node_modules/
 desktop/dist/
 desktop/.vite/
 
+# --- Docs site (VitePress) ---
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+# Synced per-workspace Markdown (source of truth lives on the sync server)
+docs/workspaces/*
+!docs/workspaces/index.md
+
 # --- Tauri / Rust ---
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
@@ -26,9 +34,14 @@ desktop/src-tauri/gen/
 .vscode/
 *.swp
 .DS_Store
+.playwright-*
 
 # --- Local app data (never commit) ---
 .muxfleet/
+
+# --- openvscode-server sidecar (downloaded/extracted, ~200MB) ---
+desktop/src-tauri/resources/openvscode-server/
+desktop/vscode-server/
 
 # --- Secrets ---
 *.key

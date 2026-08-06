@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "scripts": {
     "desktop": "cd desktop && bun run tauri dev",
-    "tauri": "cd desktop && bun run tauri"
+    "tauri": "cd desktop && bun run tauri",
+    "docs": "cd docs && bun run dev",
+    "docs:build": "cd docs && bun run build",
+    "docs:sync": "node tools/docs-fetch.mjs"
   }
 }

@@ -4,21 +4,21 @@ name: r2s2r
 tasks:
   - id: codex
     name: Codex
-    host: a6k
+    host: a6000
     cwd: ~/R2S2R
     command: codex
     autostart: true
 
   - id: training
     name: Training
-    host: a6k
+    host: a6000
     cwd: ~/R2S2R
     command: uv run python train.py
     autostart: false
 
   - id: gpu
     name: GPU Monitor
-    host: a6k
+    host: a6000
     cwd: ~
     command: nvtop
     autostart: true

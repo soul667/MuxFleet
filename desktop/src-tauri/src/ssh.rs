@@ -10,7 +10,14 @@ pub const CONTROL_SOCKET: &str = "muxfleet";
 /// Run a one-shot check that `ssh <alias> true` succeeds.
 pub fn check_alias(alias: &str) -> Result<(), String> {
     let status = Command::new("ssh")
-        .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", alias, "true"])
+        .args([
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            alias,
+            "true",
+        ])
         .stdin(Stdio::null())
         .status()
         .map_err(|e| e.to_string())?;
@@ -39,7 +46,15 @@ pub fn spawn_attach(alias: &str, session: &str) -> Result<std::process::Child, S
     Command::new("ssh")
         .args(["-tt", "-o", "BatchMode=yes", alias])
         .arg("--")
-        .args(["exec", "tmux", "-L", CONTROL_SOCKET, "attach-session", "-t", session])
+        .args([
+            "exec",
+            "tmux",
+            "-L",
+            CONTROL_SOCKET,
+            "attach-session",
+            "-t",
+            session,
+        ])
         .stdin(Stdio::null())
         .spawn()
         .map_err(|e| e.to_string())

@@ -1,0 +1,292 @@
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Divider,
+  Group,
+  Modal,
+  PasswordInput,
+  SegmentedControl,
+  Stack,
+  Switch,
+  Text,
+  Textarea,
+  Tooltip,
+} from "@mantine/core";
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconCloud,
+  IconCloudDownload,
+  IconCloudOff,
+  IconCloudUpload,
+  IconPlugConnected,
+  IconTrash,
+  IconX,
+} from "@tabler/icons-react";
+import { useMuxStore } from "../stores/serverStore";
+import { SYNC_URL } from "../lib/sync";
+
+export type SettingsTab = "sync" | "workspace";
+
+interface SettingsModalProps {
+  opened: boolean;
+  onClose: () => void;
+  initialTab?: SettingsTab;
+}
+
+export function SettingsModal({ opened, onClose, initialTab = "sync" }: SettingsModalProps) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [busy, setBusy] = useState(false);
+  const [token, setToken] = useState("");
+
+  const workspace = useMuxStore((s) => s.workspace);
+  const activeWorkspaceName = useMuxStore((s) => s.activeWorkspaceName);
+  const workspaceYaml = useMuxStore((s) => s.workspaceYaml);
+  const workspaceDirty = useMuxStore((s) => s.workspaceDirty);
+  const sync = useMuxStore((s) => s.sync);
+  const saving = useMuxStore((s) => s.saving);
+  const applying = useMuxStore((s) => s.applying);
+  const setWorkspaceYaml = useMuxStore((s) => s.setWorkspaceYaml);
+  const saveWorkspace = useMuxStore((s) => s.saveWorkspace);
+  const applyWorkspace = useMuxStore((s) => s.applyWorkspace);
+  const deleteWorkspace = useMuxStore((s) => s.deleteWorkspace);
+  const saveSyncSettings = useMuxStore((s) => s.saveSyncSettings);
+  const testSyncConnection = useMuxStore((s) => s.testSyncConnection);
+  const pushMarkdownToCloud = useMuxStore((s) => s.pushMarkdownToCloud);
+  const pullMarkdownFromCloud = useMuxStore((s) => s.pullMarkdownFromCloud);
+
+  useEffect(() => {
+    if (opened) {
+      setTab(initialTab);
+      setToken(useMuxStore.getState().sync.syncToken);
+    }
+  }, [opened, initialTab]);
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await action();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!activeWorkspaceName) return;
+    if (!window.confirm(`Delete workspace "${activeWorkspaceName}"? This removes its YAML file and Markdown docs.`)) return;
+    await run(async () => {
+      await deleteWorkspace(activeWorkspaceName);
+      onClose();
+    });
+  };
+
+  const syncStatus = sync.lastSyncError
+    ? { color: "red", icon: <IconX size={13} />, label: sync.lastSyncError }
+    : sync.lastSyncAt
+      ? { color: "green", icon: <IconCheck size={13} />, label: `Synced ${new Date(sync.lastSyncAt).toLocaleString()}` }
+      : { color: "gray", icon: <IconCloudOff size={13} />, label: "Never synced" };
+
+  return (
+    <Modal opened={opened} onClose={onClose} title="Settings" size="lg" radius="md" centered>
+      <SegmentedControl
+        fullWidth
+        size="xs"
+        mb="md"
+        value={tab}
+        onChange={(value) => setTab((value as SettingsTab) ?? "sync")}
+        data={[
+          { label: "Cloud sync", value: "sync" },
+          { label: "Workspace board", value: "workspace" },
+        ]}
+      />
+
+      {tab === "sync" && (
+        <Stack gap="md">
+          <Card withBorder radius="md" padding="sm">
+            <Group justify="space-between" mb={4}>
+              <Group gap="xs">
+                <IconCloud size={16} />
+                <Text size="sm" fw={600}>
+                  Sync server
+                </Text>
+              </Group>
+              <Badge size="sm" color={sync.syncEnabled ? "teal" : "gray"} variant="light">
+                {sync.syncEnabled ? "Enabled" : "Disabled"}
+              </Badge>
+            </Group>
+            <Text size="xs" c="dimmed" ff="monospace">
+              {SYNC_URL}
+            </Text>
+            <Text size="xs" c="dimmed" mt={2}>
+              Markdown-only endpoint. Workspace YAML, chat logs, and settings are never synced.
+            </Text>
+          </Card>
+
+          <Card withBorder radius="md" padding="sm">
+            <Text size="sm" fw={600} mb={4}>
+              Authentication
+            </Text>
+            <PasswordInput
+              label="API token (optional)"
+              placeholder="Bearer token"
+              value={token}
+              onChange={(event) => setToken(event.currentTarget.value)}
+              size="xs"
+            />
+          </Card>
+
+          <Card withBorder radius="md" padding="sm">
+            <Group justify="space-between" mb="sm">
+              <Switch
+                label="Enable cloud sync"
+                checked={sync.syncEnabled}
+                onChange={(event) =>
+                  void run(() => saveSyncSettings({ syncEnabled: event.currentTarget.checked }))
+                }
+                size="xs"
+              />
+              <Group gap="xs">
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconPlugConnected size={14} />}
+                  loading={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await saveSyncSettings({ syncToken: token });
+                      await testSyncConnection();
+                    })
+                  }
+                >
+                  Test
+                </Button>
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconCloudUpload size={14} />}
+                  loading={busy}
+                  disabled={!workspace}
+                  onClick={() =>
+                    void run(async () => {
+                      await saveSyncSettings({ syncToken: token });
+                      await pushMarkdownToCloud();
+                    })
+                  }
+                >
+                  Push markdown
+                </Button>
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconCloudDownload size={14} />}
+                  loading={busy}
+                  disabled={!workspace}
+                  onClick={() =>
+                    void run(async () => {
+                      await saveSyncSettings({ syncToken: token });
+                      await pullMarkdownFromCloud();
+                    })
+                  }
+                >
+                  Pull markdown
+                </Button>
+              </Group>
+            </Group>
+            <Divider mb="sm" />
+            <Group gap="xs">
+              <Badge size="sm" variant="light" leftSection={syncStatus.icon}>
+                {syncStatus.label}
+              </Badge>
+            </Group>
+            <Text size="xs" c="dimmed" mt="sm" ff="monospace">
+              GET/PUT {SYNC_URL}/workspaces/:name/markdown
+            </Text>
+          </Card>
+        </Stack>
+      )}
+
+      {tab === "workspace" &&
+        (!workspace ? (
+          <Alert color="gray" variant="light">
+            Select a workspace from the sidebar to configure it.
+          </Alert>
+        ) : (
+          <Stack gap="md">
+            <Card withBorder radius="md" padding="sm">
+              <Group justify="space-between" mb="xs">
+                <Group gap="xs">
+                  <Text size="sm" fw={700}>
+                    {activeWorkspaceName}
+                  </Text>
+                  <Badge size="xs" variant="light">
+                    type: {workspace.type}
+                  </Badge>
+                  {workspaceDirty && (
+                    <Badge size="xs" variant="light">
+                      unsaved
+                    </Badge>
+                  )}
+                </Group>
+                <Group gap="xs">
+                  <Button
+                    size="xs"
+                    variant="light"
+                    loading={saving}
+                    disabled={!workspaceDirty}
+                    onClick={() => void run(() => saveWorkspace())}
+                  >
+                    Save YAML
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="filled"
+                    loading={applying}
+                    onClick={() => void run(() => applyWorkspace())}
+                  >
+                    Apply
+                  </Button>
+                </Group>
+              </Group>
+              <Textarea
+                className="yaml-editor"
+                value={workspaceYaml}
+                onChange={(event) => setWorkspaceYaml(event.currentTarget.value)}
+                autosize
+                minRows={10}
+                maxRows={22}
+                spellCheck={false}
+                label="workspace.yaml"
+                description="MuxFleet tasks or tmuxp windows/panes; type: chat enables the conversation view"
+                aria-label="Workspace YAML editor"
+              />
+            </Card>
+
+            <Card withBorder radius="md" padding="sm">
+              <Group justify="space-between">
+                <Group gap="xs">
+                  <IconAlertTriangle size={16} style={{ opacity: 0.6 }} />
+                  <Text size="xs" fw={600}>
+                    Danger zone
+                  </Text>
+                </Group>
+                <Tooltip label="Removes the workspace YAML from disk">
+                  <Button
+                    size="xs"
+                    variant="light"
+                    leftSection={<IconTrash size={14} />}
+                    loading={busy}
+                    onClick={() => void remove()}
+                  >
+                    Delete workspace
+                  </Button>
+                </Tooltip>
+              </Group>
+            </Card>
+          </Stack>
+        ))}
+    </Modal>
+  );
+}

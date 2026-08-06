@@ -14,9 +14,9 @@ pub struct TerminalHandle {
     pub id: u64,
     pub alias: String,
     pub session: String,
-    master: Arc<dyn portable_pty::MasterPty + Send>,
+    master: Mutex<Box<dyn portable_pty::MasterPty + Send>>,
     writer: Mutex<Box<dyn Write + Send>>,
-    _child: Box<dyn portable_pty::Child + Send + Sync>,
+    child: Mutex<Box<dyn portable_pty::Child + Send + Sync>>,
 }
 
 #[derive(Default)]
@@ -46,13 +46,19 @@ impl PtyRegistry {
             .map_err(|e| format!("failed to open pty: {e}"))?;
 
         let cmd = if alias == "local" {
-            CommandBuilder::new("tmux")
-                .args(["-L", "muxfleet", "attach-session", "-t", session])
+            let mut cmd = CommandBuilder::new("tmux");
+            cmd.args(["-L", "muxfleet", "attach-session", "-t", session]);
+            cmd
         } else {
-            CommandBuilder::new("ssh").args([
+            let mut cmd = CommandBuilder::new("ssh");
+            cmd.args([
                 "-tt",
                 "-o",
                 "BatchMode=yes",
+                "-o",
+                "ClearAllForwardings=yes",
+                "-o",
+                "ConnectTimeout=8",
                 alias,
                 "--",
                 "exec",
@@ -62,7 +68,8 @@ impl PtyRegistry {
                 "attach-session",
                 "-t",
                 session,
-            ])
+            ]);
+            cmd
         };
 
         let child = pair
@@ -79,20 +86,28 @@ impl PtyRegistry {
         let writer = pair
             .master
             .take_writer()
-            .ok_or("no pty writer available")?;
-        let master: Arc<dyn portable_pty::MasterPty + Send> = pair.master;
+            .map_err(|e| format!("no pty writer available: {e}"))?;
         let handle = Arc::new(TerminalHandle {
             id,
             alias: alias.to_string(),
             session: session.to_string(),
-            master,
+            master: Mutex::new(pair.master),
             writer: Mutex::new(writer),
-            _child: child,
+            child: Mutex::new(child),
         });
-        self.terminals.lock().unwrap().insert(id, handle);
+        self.terminals
+            .lock()
+            .unwrap()
+            .insert(id, Arc::clone(&handle));
 
-        // Reader thread: stream master output to the callback.
-        if let Ok(mut reader) = handle.master.try_clone_reader() {
+        // Reader thread: stream master output to the callback. An empty chunk
+        // signals that the pty closed so the frontend can show "closed" state.
+        let reader = handle
+            .master
+            .lock()
+            .ok()
+            .and_then(|master| master.try_clone_reader().ok());
+        if let Some(mut reader) = reader {
             std::thread::spawn(move || {
                 let mut buf = [0u8; 8192];
                 loop {
@@ -101,40 +116,71 @@ impl PtyRegistry {
                         Ok(n) => on_output(id, &buf[..n]),
                     }
                 }
+                on_output(id, &[]);
             });
         }
 
         Ok(id)
     }
 
+    /// Returns true for errors that mean the underlying pty is gone.
+    fn is_dead_pty(error: &std::io::Error) -> bool {
+        matches!(
+            error.kind(),
+            std::io::ErrorKind::BrokenPipe
+                | std::io::ErrorKind::ConnectionReset
+                | std::io::ErrorKind::ConnectionAborted
+        )
+    }
+
     pub fn write(&self, id: u64, data: &[u8]) -> Result<(), String> {
-        let terminals = self.terminals.lock().unwrap();
-        if let Some(h) = terminals.get(&id) {
-            let mut writer = h.writer.lock().unwrap();
-            writer.write_all(data).map_err(|e| e.to_string())?;
-            writer.flush().map_err(|e| e.to_string())?;
+        let handle = self.terminals.lock().unwrap().get(&id).cloned();
+        let Some(h) = handle else {
+            return Ok(());
+        };
+        let mut writer = h.writer.lock().unwrap();
+        if let Err(e) = writer.write_all(data).and_then(|_| writer.flush()) {
+            if Self::is_dead_pty(&e) {
+                drop(writer);
+                self.close(id).ok();
+                return Ok(());
+            }
+            return Err(e.to_string());
         }
         Ok(())
     }
 
     pub fn resize(&self, id: u64, cols: u16, rows: u16) -> Result<(), String> {
-        let terminals = self.terminals.lock().unwrap();
-        if let Some(h) = terminals.get(&id) {
-            h.master
-                .resize(PtySize {
-                    rows,
-                    cols,
-                    pixel_width: 0,
-                    pixel_height: 0,
-                })
-                .map_err(|e| e.to_string())?;
+        let handle = self.terminals.lock().unwrap().get(&id).cloned();
+        let Some(h) = handle else {
+            return Ok(());
+        };
+        let master = h.master.lock().map_err(|e| e.to_string())?;
+        if let Err(e) = master.resize(PtySize {
+            rows,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        }) {
+            let message = format!("{e:#}");
+            if message.contains("Broken pipe")
+                || message.contains("Connection reset")
+                || message.contains("Connection aborted")
+            {
+                drop(master);
+                self.close(id).ok();
+                return Ok(());
+            }
+            return Err(e.to_string());
         }
         Ok(())
     }
 
     pub fn close(&self, id: u64) -> Result<(), String> {
         if let Some(h) = self.terminals.lock().unwrap().remove(&id) {
-            h._child.kill().ok();
+            if let Ok(mut child) = h.child.lock() {
+                child.kill().ok();
+            }
         }
         Ok(())
     }

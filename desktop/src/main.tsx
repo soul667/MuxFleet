@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "@mantine/core/styles.css";
 import "@xterm/xterm/css/xterm.css";
+import "./styles.css";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import App from "./App";
 

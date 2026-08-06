@@ -6,49 +6,101 @@ use tauri::{AppHandle, Manager, State};
 use crate::agent;
 use crate::workspace;
 use crate::AppState;
-#[tauri::command]
-pub fn list_servers(_state: State<AppState>) -> Vec<String> {
-    // First version: a fixed alias list from config. Expands later.
-    vec!["a6k".to_string(), "sim01".to_string(), "a100".to_string()]
+
+fn workspace_document(file_name: &str, workspace: &workspace::Workspace, yaml: String) -> Value {
+    json!({
+        "fileName": file_name,
+        "workspace": workspace,
+        "yaml": yaml,
+    })
 }
 
-/// Establish agent control connections. The "local" alias runs the agent
-/// locally (vertical slice); remote aliases are listed but not connected until
-/// configured (avoids stray ssh subprocesses on startup).
+#[tauri::command]
+pub fn list_servers(_state: State<AppState>) -> Result<Vec<String>, String> {
+    workspace::saved_hosts()
+}
+
+/// Establish the local agent and one SSH-backed agent for every configured host.
 #[tauri::command]
 pub fn connect_all(state: State<AppState>) -> Result<Vec<Value>, String> {
-    let mut out = Vec::new();
+    let hosts = workspace::saved_hosts()?;
     let local = agent::local_agent_command();
-    for alias in ["local", "a6k", "sim01", "a100"] {
+    let mut out = Vec::new();
+
+    for alias in hosts {
         if alias == "local" {
-            match state.agents.lock().unwrap().connect(alias, &local) {
+            match state.agents.lock().unwrap().connect(&alias, &local) {
                 Ok(()) => out.push(json!({"server": alias, "connected": true})),
                 Err(e) => out.push(json!({"server": alias, "connected": false, "error": e})),
             }
-        } else {
-            out.push(json!({"server": alias, "connected": false, "note": "not configured"}));
+            continue;
+        }
+
+        let remote = agent::ssh_control_argv(
+            &alias,
+            &agent::ssh_agent_command("git+https://github.com/soul667/MuxFleet", "main"),
+        );
+        match state.agents.lock().unwrap().connect(&alias, &remote) {
+            Ok(()) => out.push(json!({"server": alias, "connected": true})),
+            Err(e) => out.push(json!({"server": alias, "connected": false, "error": e})),
         }
     }
     Ok(out)
 }
 
-/// Ask each connected agent for its snapshot.
+#[tauri::command]
+pub fn list_workspaces() -> Result<Vec<String>, String> {
+    workspace::ensure_example()?;
+    let names = workspace::list_saved()?;
+    for name in &names {
+        crate::docs::ensure_workspace(name)?;
+    }
+    Ok(names)
+}
+
+#[tauri::command]
+pub fn load_workspace(name: String) -> Result<Value, String> {
+    let (workspace, yaml) = workspace::load(&name)?;
+    Ok(workspace_document(&name, &workspace, yaml))
+}
+
+#[tauri::command]
+pub fn save_workspace(name: String, yaml: String) -> Result<Value, String> {
+    let workspace = workspace::save(&name, &yaml)?;
+    Ok(workspace_document(&name, &workspace, yaml))
+}
+
+#[tauri::command]
+pub fn create_workspace(name: String) -> Result<Value, String> {
+    let safe_name = workspace::sanitize(&name);
+    if safe_name.is_empty() {
+        return Err("workspace name cannot be empty".into());
+    }
+    let yaml = format!("version: 1\nname: {safe_name}\ntasks: []\n");
+    let workspace = workspace::save(&safe_name, &yaml)?;
+    crate::docs::ensure_workspace(&safe_name)?;
+    Ok(workspace_document(&safe_name, &workspace, yaml))
+}
+
+#[tauri::command]
+pub fn delete_workspace(name: String) -> Result<(), String> {
+    workspace::delete(&name)?;
+    crate::docs::delete_workspace(&name)
+}
+
+/// Ask each configured host for its managed tmux snapshot.
 #[tauri::command]
 pub async fn snapshot(app: AppHandle) -> Result<Value, String> {
+    let hosts = workspace::saved_hosts()?;
     let state = app.state::<AppState>();
-    let aliases = vec![
-        "local".to_string(),
-        "a6k".to_string(),
-        "sim01".to_string(),
-        "a100".to_string(),
-    ];
     let mut out = Vec::new();
-    for alias in aliases {
-        let result = state
-            .agents
-            .lock()
-            .unwrap()
-            .call(&alias, "snapshot", json!({"prefix": "muxfleet__"}));
+    for alias in hosts {
+        let result = state.agents.lock().unwrap().call_timeout(
+            &alias,
+            "snapshot",
+            json!({"prefix": "muxfleet__"}),
+            5,
+        );
         match result {
             Ok(tasks) => out.push(json!({"server": alias, "tasks": tasks, "ok": true})),
             Err(e) => out.push(json!({"server": alias, "error": e, "ok": false})),
@@ -57,60 +109,40 @@ pub async fn snapshot(app: AppHandle) -> Result<Value, String> {
     Ok(json!(out))
 }
 
-#[tauri::command]
-pub async fn apply_workspace(app: AppHandle) -> Result<Value, String> {
-    // Demo workspace. Later loaded from local YAML files.
-    let ws = workspace::Workspace {
-        name: "r2s2r".into(),
-        tasks: vec![
-            workspace::Task {
-                id: "codex".into(),
-                name: "Codex".into(),
-                host: "local".into(),
-                cwd: "~".into(),
-                command: "while true; do echo \"codex tick $(date +%T)\"; sleep 2; done".into(),
-                autostart: true,
-            },
-            workspace::Task {
-                id: "training".into(),
-                name: "Training".into(),
-                host: "local".into(),
-                cwd: "~".into(),
-                command: "for i in 1 2 3 4 5; do echo \"epoch $i\"; sleep 1; done".into(),
-                autostart: true,
-            },
-            workspace::Task {
-                id: "gpu".into(),
-                name: "GPU".into(),
-                host: "local".into(),
-                cwd: "~".into(),
-                command: "watch -n 1 'nvidia-smi 2>/dev/null || echo no-gpu'".into(),
-                autostart: false,
-            },
-        ],
-    };
-
-    let state = app.state::<AppState>();
+fn apply_workspace_data(state: &AppState, ws: &workspace::Workspace) -> Value {
     let mut results = Vec::new();
-    let mut hosts: Vec<&str> = ws.tasks.iter().map(|t| t.host.as_str()).collect();
-    hosts.sort();
+    let mut hosts: Vec<&str> = ws
+        .tasks
+        .iter()
+        .filter(|task| task.autostart)
+        .map(|task| task.host.as_str())
+        .collect();
+    hosts.sort_unstable();
     hosts.dedup();
+
     for host in hosts {
         if !state.agents.lock().unwrap().is_connected(host) {
             results.push(json!({"server": host, "error": "not connected"}));
             continue;
         }
-        for task in ws.tasks_for(host) {
+        for task in ws.tasks_for(host).into_iter().filter(|task| task.autostart) {
             let session = ws.session_name(&task.id);
-            let r = state.agents.lock().unwrap().call(
+            let result = state.agents.lock().unwrap().call(
                 host,
                 "ensure_task",
                 json!({"session": session, "cwd": task.cwd, "command": task.command}),
             );
-            results.push(r.unwrap_or_else(|e| json!({"error": e})));
+            results.push(result.unwrap_or_else(|error| json!({"error": error})));
         }
     }
-    Ok(json!(results))
+    json!(results)
+}
+
+#[tauri::command]
+pub async fn apply_workspace(app: AppHandle, name: String) -> Result<Value, String> {
+    let (ws, _) = workspace::load(&name)?;
+    let state = app.state::<AppState>();
+    Ok(apply_workspace_data(&state, &ws))
 }
 
 #[tauri::command]
@@ -118,6 +150,7 @@ pub async fn start_task(
     app: AppHandle,
     server: String,
     session: String,
+    cwd: String,
     command: String,
 ) -> Result<Value, String> {
     let state = app.state::<AppState>();
@@ -125,7 +158,7 @@ pub async fn start_task(
     registry.call(
         &server,
         "ensure_task",
-        json!({"session": session, "cwd": "~", "command": command}),
+        json!({"session": session, "cwd": cwd, "command": command}),
     )
 }
 
@@ -141,6 +174,7 @@ pub async fn restart_task(
     app: AppHandle,
     server: String,
     session: String,
+    cwd: String,
     command: String,
 ) -> Result<Value, String> {
     let state = app.state::<AppState>();
@@ -149,7 +183,7 @@ pub async fn restart_task(
     registry.call(
         &server,
         "ensure_task",
-        json!({"session": session, "cwd": "~", "command": command}),
+        json!({"session": session, "cwd": cwd, "command": command}),
     )
 }
 
@@ -168,32 +202,178 @@ pub async fn open_terminal(
     })
 }
 
-/// Write raw input bytes to an open terminal.
 #[tauri::command]
-pub async fn terminal_write(
-    app: AppHandle,
-    id: u64,
-    data: Vec<u8>,
-) -> Result<(), String> {
+pub async fn terminal_write(app: AppHandle, id: u64, data: Vec<u8>) -> Result<(), String> {
     let state = app.state::<AppState>();
-    state.ptys.lock().unwrap().write(id, &data)
+    let result = state.ptys.lock().unwrap().write(id, &data);
+    result
 }
 
-/// Resize an open terminal's PTY.
 #[tauri::command]
-pub async fn terminal_resize(
-    app: AppHandle,
-    id: u64,
-    cols: u16,
-    rows: u16,
-) -> Result<(), String> {
+pub async fn terminal_resize(app: AppHandle, id: u64, cols: u16, rows: u16) -> Result<(), String> {
     let state = app.state::<AppState>();
-    state.ptys.lock().unwrap().resize(id, cols, rows)
+    let result = state.ptys.lock().unwrap().resize(id, cols, rows);
+    result
 }
 
-/// Close an open terminal.
 #[tauri::command]
 pub async fn terminal_close(app: AppHandle, id: u64) -> Result<(), String> {
     let state = app.state::<AppState>();
-    state.ptys.lock().unwrap().close(id)
+    let result = state.ptys.lock().unwrap().close(id);
+    result
+}
+
+#[tauri::command]
+pub fn get_settings() -> Result<crate::settings::Settings, String> {
+    crate::settings::load()
+}
+
+#[tauri::command]
+pub fn save_settings(
+    settings: crate::settings::Settings,
+) -> Result<crate::settings::Settings, String> {
+    crate::settings::save(&settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn list_documents(name: String) -> Result<Vec<crate::docs::DocumentSummary>, String> {
+    crate::docs::ensure_workspace(&name)?;
+    crate::docs::list(&name)
+}
+
+#[tauri::command]
+pub fn load_document(name: String, path: String) -> Result<crate::docs::Document, String> {
+    crate::docs::load(&name, &path)
+}
+
+#[tauri::command]
+pub fn save_document(
+    name: String,
+    path: String,
+    content: String,
+) -> Result<crate::docs::Document, String> {
+    crate::docs::save(&name, &path, &content)
+}
+
+#[tauri::command]
+pub fn delete_document(name: String, path: String) -> Result<(), String> {
+    crate::docs::delete(&name, &path)
+}
+
+#[tauri::command]
+pub fn archive_document(name: String, path: String) -> Result<crate::docs::DocumentSummary, String> {
+    crate::docs::archive(&name, &path)
+}
+
+#[tauri::command]
+pub fn unarchive_document(name: String, path: String) -> Result<crate::docs::DocumentSummary, String> {
+    crate::docs::unarchive(&name, &path)
+}
+
+#[tauri::command]
+pub fn list_archived_documents(name: String) -> Result<Vec<crate::docs::DocumentSummary>, String> {
+    crate::docs::list_archived(&name)
+}
+
+#[tauri::command]
+pub fn rename_document(
+    name: String,
+    from: String,
+    to: String,
+) -> Result<crate::docs::Document, String> {
+    crate::docs::rename(&name, &from, &to)
+}
+
+#[tauri::command]
+pub fn add_task(
+    name: String,
+    task_name: String,
+    host: String,
+    command: String,
+) -> Result<Value, String> {
+    let (mut workspace, _) = crate::workspace::load(&name)?;
+    let id = crate::workspace::sanitize(&task_name);
+    workspace.tasks.push(crate::workspace::Task {
+        id: if id.is_empty() {
+            format!("task-{}", workspace.tasks.len() + 1)
+        } else {
+            id
+        },
+        name: task_name,
+        host,
+        cwd: "~".into(),
+        command,
+        autostart: false,
+    });
+    let yaml = serde_yaml::to_string(&workspace).map_err(|e| e.to_string())?;
+    let saved = crate::workspace::save(&name, &yaml)?;
+    Ok(workspace_document(&name, &saved, yaml))
+}
+
+#[tauri::command]
+pub fn export_markdown(name: String) -> Result<Vec<crate::docs::Document>, String> {
+    crate::docs::export(&name)
+}
+
+#[tauri::command]
+pub fn replace_markdown(
+    name: String,
+    documents: Vec<crate::docs::DocumentInput>,
+) -> Result<Vec<crate::docs::Document>, String> {
+    crate::docs::replace(&name, documents)
+}
+
+#[tauri::command]
+pub fn codex_status() -> Result<Value, String> {
+    Ok(crate::codex::config())
+}
+
+#[tauri::command]
+pub async fn codex_turn(
+    app: tauri::AppHandle,
+    name: String,
+    message: String,
+    model: String,
+    on_event: tauri::ipc::Channel<Value>,
+) -> Result<Vec<crate::chat::ChatMessage>, String> {
+    let registry = app.state::<AppState>().codex.lock().unwrap().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::codex::spawn_turn(&registry, &name, &message, &model, on_event)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn codex_abort(app: AppHandle, name: String) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let registry = state.codex.lock().unwrap();
+    crate::codex::abort(&registry, &name);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn load_chat(name: String) -> Result<Vec<crate::chat::ChatMessage>, String> {
+    crate::chat::load(&name)
+}
+
+#[tauri::command]
+pub fn append_chat(
+    name: String,
+    role: String,
+    content: String,
+    meta: Option<String>,
+) -> Result<Vec<crate::chat::ChatMessage>, String> {
+    crate::chat::append(
+        &name,
+        crate::chat::ChatMessage {
+            role,
+            content,
+            meta,
+            tool: None,
+            created_at: crate::chat::now(),
+        },
+    )?;
+    crate::chat::load(&name)
 }

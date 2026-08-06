@@ -36,3 +36,19 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uvx ruff format --check .
       - run: uvx ruff check .
+
+  sync-server:
+    name: Sync server (Markdown-only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m py_compile deploy/sync-server/server.py
+      - run: python3 tests/test_sync_server.py
+
+  docs:
+    name: Docs site (VitePress)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: cd docs && bun install && bun run build

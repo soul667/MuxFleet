@@ -1,6 +1,9 @@
-# Publish the generated documentation site to the `pages` branch using a git
+# Publish the VitePress documentation site to the `pages` branch using a git
 # worktree, so builds never touch the checked-out working tree and there is no
 # merge race with concurrent pushes.
+#
+# Workspace docs are pulled from the MuxFleet sync server as Markdown only;
+# the sync server is the source of truth for those `.md` files.
 name: Pages
 
 on:
@@ -21,10 +24,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Sync workspace Markdown from server
+        env:
+          SYNC_URL: http://111.230.201.63:26007
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          node tools/docs-fetch.mjs || echo "docs-fetch skipped (server unreachable); building with local docs only"
+
+      - name: Build VitePress site
+        run: |
+          cd docs
+          bun install
+          bun run build
+
       - name: Prepare docs output
         run: |
           mkdir -p public
-          cp README.md public/index.md
+          cp -r docs/.vitepress/dist/. public/
 
       - name: Deploy to pages branch (git worktree)
         env:
