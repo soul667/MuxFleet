@@ -29,7 +29,6 @@ function CrepeEditor({
         [Crepe.Feature.LinkTooltip]: true,
         [Crepe.Feature.Table]: true,
         [Crepe.Feature.Latex]: true,
-        [Crepe.Feature.CodeMirror]: false,
         [Crepe.Feature.AI]: false,
         [Crepe.Feature.Placeholder]: true,
       },
