@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn settings_roundtrip() {
-        let _home_guard = crate::test_support::home_lock().lock().unwrap();
+        let _home_guard = crate::test_support::home_lock().lock().unwrap_or_else(|e| e.into_inner());
         let old_home = std::env::var_os("HOME");
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

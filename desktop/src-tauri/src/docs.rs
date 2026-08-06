@@ -284,6 +284,104 @@ pub fn rename(name: &str, from: &str, to: &str) -> Result<Document, String> {
     load(name, &normalized_to)
 }
 
+/// Documents that reference `target` — via a `[[...]]` wiki link (title or
+/// path, with or without alias) or a plain mention of the title.
+pub fn backlinks(name: &str, target: &str) -> Result<Vec<DocumentSummary>, String> {
+    let target = target.trim();
+    if target.is_empty() {
+        return Ok(Vec::new());
+    }
+    let target_title = title_for(target, &std::fs::read_to_string(workspace_docs_dir(name)?.join(target)).unwrap_or_default());
+    let mut out = Vec::new();
+    for summary in list(name)? {
+        let Ok(document) = load(name, &summary.path) else {
+            continue;
+        };
+        let content = document.content;
+        let linked = content.contains(&format!("[[{}", target))
+            || content.contains(&format!("[[{}|", target_title))
+            || content.contains(&format!("[[{}", target_title))
+            || (target_title.len() > 2 && content.contains(&target_title));
+        if linked && document.path != target {
+            out.push(summary);
+        }
+    }
+    Ok(out)
+}
+
+/// `#tag` occurrences across the workspace docs, most frequent first.
+/// Skips tags inside fenced code blocks and inline code.
+pub fn tags(name: &str) -> Result<Vec<(String, u32)>, String> {
+    let mut counts: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+    for summary in list(name)? {
+        let Ok(document) = load(name, &summary.path) else {
+            continue;
+        };
+        for tag in extract_tags(&document.content) {
+            *counts.entry(tag).or_insert(0) += 1;
+        }
+    }
+    let mut out: Vec<(String, u32)> = counts.into_iter().collect();
+    out.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
+    Ok(out)
+}
+
+/// Documents containing the given `#tag`.
+pub fn docs_with_tag(name: &str, tag: &str) -> Result<Vec<DocumentSummary>, String> {
+    let mut out = Vec::new();
+    for summary in list(name)? {
+        let Ok(document) = load(name, &summary.path) else {
+            continue;
+        };
+        if extract_tags(&document.content).iter().any(|found| found == tag) {
+            out.push(summary);
+        }
+    }
+    Ok(out)
+}
+
+fn extract_tags(content: &str) -> Vec<String> {
+    let mut tags = Vec::new();
+    let mut in_fence = false;
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        let mut chars = trimmed.char_indices().peekable();
+        while let Some((offset, c)) = chars.next() {
+            if c != '#' {
+                continue;
+            }
+            let preceded = offset == 0
+                || trimmed[..offset]
+                    .chars()
+                    .next_back()
+                    .map(|p| p.is_whitespace())
+                    .unwrap_or(false);
+            if !preceded {
+                continue;
+            }
+            let rest = &trimmed[offset + 1..];
+            let end = rest
+                .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-' || c == '.'))
+                .unwrap_or(rest.len());
+            if end == 0 {
+                continue;
+            }
+            let tag = &rest[..end];
+            if !tags.contains(&tag.to_string()) {
+                tags.push(tag.to_string());
+            }
+        }
+    }
+    tags
+}
+
 pub fn delete_workspace(name: &str) -> Result<(), String> {
     let dir = workspace_docs_dir(name)?;
     if dir.exists() {
@@ -328,7 +426,7 @@ mod tests {
     use super::*;
 
     fn with_temp_home<T>(test: impl FnOnce() -> T) -> T {
-        let _home_guard = crate::test_support::home_lock().lock().unwrap();
+        let _home_guard = crate::test_support::home_lock().lock().unwrap_or_else(|e| e.into_inner());
         let old_home = std::env::var_os("HOME");
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -424,6 +522,44 @@ mod tests {
 
             delete("demo", "guide/b.md").unwrap();
             assert!(list("demo").unwrap().iter().all(|d| d.path != "guide/b.md"));
+        });
+    }
+
+    #[test]
+    fn backlinks_find_wikilink_references() {
+        with_temp_home(|| {
+            ensure_workspace("demo").unwrap();
+            save("demo", "index.md", "# Index\n").unwrap();
+            save("demo", "setup.md", "# Setup\nSee [[index.md]] and [[Index|home]].\n").unwrap();
+            save("demo", "notes.md", "Mentions Index in passing.\n").unwrap();
+
+            let back = backlinks("demo", "index.md").unwrap();
+            let paths: Vec<String> = back.iter().map(|document| document.path.clone()).collect();
+            assert!(paths.contains(&"setup.md".to_string()));
+            assert!(paths.contains(&"notes.md".to_string()));
+            assert!(!paths.contains(&"index.md".to_string()));
+        });
+    }
+
+    #[test]
+    fn tags_skip_code_blocks_and_require_boundaries() {
+        with_temp_home(|| {
+            ensure_workspace("demo").unwrap();
+            save(
+                "demo",
+                "index.md",
+                "# Index\n\n#project #rust 正文 #todo，还有 #deep.learning\n\n```\n#notatag\n```\n",
+            )
+            .unwrap();
+
+            let found = tags("demo").unwrap();
+            let map: Vec<String> = found.iter().map(|(tag, _)| tag.clone()).collect();
+            assert!(map.contains(&"project".to_string()));
+            assert!(map.contains(&"rust".to_string()));
+            assert!(map.contains(&"todo".to_string()));
+            assert!(!map.contains(&"notatag".to_string()));
+            assert!(!map.contains(&"deep".to_string()));
+            assert!(!map.contains(&"learning".to_string()));
         });
     }
 }

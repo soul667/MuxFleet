@@ -286,6 +286,24 @@ pub fn rename_document(
 }
 
 #[tauri::command]
+pub fn document_backlinks(
+    name: String,
+    path: String,
+) -> Result<Vec<crate::docs::DocumentSummary>, String> {
+    crate::docs::backlinks(&name, &path)
+}
+
+#[tauri::command]
+pub fn document_tags(name: String) -> Result<Vec<(String, u32)>, String> {
+    crate::docs::tags(&name)
+}
+
+#[tauri::command]
+pub fn documents_with_tag(name: String, tag: String) -> Result<Vec<crate::docs::DocumentSummary>, String> {
+    crate::docs::docs_with_tag(&name, &tag)
+}
+
+#[tauri::command]
 pub fn add_task(
     name: String,
     task_name: String,

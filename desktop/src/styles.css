@@ -1033,3 +1033,20 @@ html[data-mantine-color-scheme="light"] .tool-input {
   max-width: 100%;
   border-radius: 8px;
 }
+
+/* --- Milkdown Crepe editor --- */
+
+.crepe-root {
+  min-height: 340px;
+}
+
+.crepe-root .milkdown {
+  padding: 10px 14px;
+  min-height: 320px;
+  max-height: 56vh;
+  overflow-y: auto;
+}
+
+.crepe-root .milkdown .editor-container {
+  min-height: 300px;
+}
