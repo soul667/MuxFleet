@@ -42,7 +42,8 @@ export interface WorkspaceDocument {
   updatedAt: number;
 }
 
-export type WorkspacePanel = "tasks" | "docs" | "board" | "chat";
+/** Panel ids are dynamic strings registered by extensions (e.g. "core/docs"). */
+export type WorkspacePanel = string;
 
 export interface TaskState {
   session: string;
@@ -162,7 +163,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
   documentDirty: false,
   documentLoading: false,
   documentSaving: false,
-  activePanel: "tasks",
+  activePanel: "core/tasks",
   previewTaskId: null,
   connecting: false,
   loadingWorkspace: false,
@@ -223,7 +224,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
         activeDocumentPath: null,
         documentContent: "",
         documentDirty: false,
-        activePanel: document.workspace.type === "chat" ? "chat" : "tasks",
+        activePanel: document.workspace.type === "chat" ? "core/chat" : "core/tasks",
         previewTaskId: null,
       });
       await get().loadDocuments(name);
@@ -271,7 +272,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
   loadDocument: async (path) => {
     const { activeWorkspaceName, activeDocumentPath, documentDirty } = get();
     if (!activeWorkspaceName || path === activeDocumentPath) {
-      if (path === activeDocumentPath) set({ activePanel: "docs" });
+      if (path === activeDocumentPath) set({ activePanel: "core/docs" });
       return;
     }
     if (documentDirty && !window.confirm("Discard unsaved document changes?")) return;
@@ -285,7 +286,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
         activeDocumentPath: document.path,
         documentContent: document.content,
         documentDirty: false,
-        activePanel: "docs",
+        activePanel: "core/docs",
       });
     } catch (error) {
       set({ error: messageOf(error) });
@@ -298,7 +299,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
   openDocsHome: () => {
     const { documentDirty } = get();
     if (documentDirty && !window.confirm("Discard unsaved document changes?")) return;
-    set({ activeDocumentPath: null, documentContent: "", documentDirty: false, activePanel: "docs" });
+    set({ activeDocumentPath: null, documentContent: "", documentDirty: false, activePanel: "core/docs" });
   },
 
   setActivePanel: (activePanel) => set({ activePanel }),
@@ -352,7 +353,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
         activeDocumentPath: document.path,
         documentContent: document.content,
         documentDirty: false,
-        activePanel: "docs",
+        activePanel: "core/docs",
       });
     } catch (error) {
       set({ error: messageOf(error) });
@@ -527,7 +528,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
         activeDocumentPath: null,
         documentContent: "",
         documentDirty: false,
-        activePanel: document.workspace.type === "chat" ? "chat" : "tasks",
+        activePanel: document.workspace.type === "chat" ? "core/chat" : "core/tasks",
         previewTaskId: null,
       });
       await get().loadDocuments(document.fileName);

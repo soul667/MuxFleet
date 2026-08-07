@@ -8,11 +8,9 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { IconSettings, IconTerminal2 } from "@tabler/icons-react";
-import { useMuxStore, type WorkspacePanel } from "../stores/serverStore";
-import { TaskList } from "./TaskList";
-import { BoardView } from "./BoardView";
-import { ChatPane } from "./ChatPane";
-import { DocumentPane } from "./DocumentPane";
+import { useMuxStore } from "../stores/serverStore";
+import { usePanelsFor } from "../extensions";
+import { CommandPalette } from "./CommandPalette";
 
 export function WorkspacePane() {
   const workspace = useMuxStore((s) => s.workspace);
@@ -20,6 +18,8 @@ export function WorkspacePane() {
   const activePanel = useMuxStore((s) => s.activePanel);
   const setActivePanel = useMuxStore((s) => s.setActivePanel);
   const openSettings = useMuxStore((s) => s.openSettings);
+
+  const panels = usePanelsFor(workspace?.type ?? "");
 
   if (!workspace) {
     return (
@@ -32,17 +32,12 @@ export function WorkspacePane() {
     );
   }
 
+  // Fall back to the first available panel when the stored id no longer
+  // matches (e.g. workspace type changed or panel disabled).
+  const active =
+    panels.find((panel) => panel.id === activePanel)?.id ?? panels[0]?.id ?? "";
+  const ActiveComponent = panels.find((panel) => panel.id === active)?.component;
   const isChat = workspace.type === "chat";
-  const tabs: { label: string; value: WorkspacePanel }[] = isChat
-    ? [
-        { label: "Docs", value: "docs" },
-        { label: "Chat", value: "chat" },
-      ]
-    : [
-        { label: "Tasks", value: "tasks" },
-        { label: "Docs", value: "docs" },
-        { label: "Board", value: "board" },
-      ];
 
   return (
     <Stack gap={0} className="ws-root" style={{ flex: 1, minHeight: 0 }}>
@@ -61,12 +56,15 @@ export function WorkspacePane() {
           )}
         </Group>
         <Group gap={6} wrap="nowrap">
-          <SegmentedControl
-            size="xs"
-            value={activePanel}
-            onChange={(value) => setActivePanel(value as WorkspacePanel)}
-            data={tabs}
-          />
+          {panels.length > 0 && (
+            <SegmentedControl
+              size="xs"
+              value={active}
+              onChange={(value) => setActivePanel(value)}
+              data={panels.map((panel) => ({ label: panel.title, value: panel.id }))}
+            />
+          )}
+          <CommandPalette />
           <Tooltip label="Workspace settings">
             <ActionIcon size="sm" variant="subtle" onClick={() => openSettings("workspace")} aria-label="Workspace settings">
               <IconSettings size={15} />
@@ -76,14 +74,14 @@ export function WorkspacePane() {
       </Group>
 
       <div className="ws-content">
-        {activePanel === "docs" ? (
-          <DocumentPane key={workspace.name} />
-        ) : activePanel === "board" ? (
-          <BoardView key={workspace.name} />
-        ) : activePanel === "chat" ? (
-          <ChatPane key={workspace.name} name={workspace.name} />
+        {ActiveComponent ? (
+          <ActiveComponent key={workspace.name} workspaceName={workspace.name} />
         ) : (
-          <TaskList key={workspace.name} />
+          <Stack className="empty-state" align="center" justify="center" style={{ height: "100%" }}>
+            <Text size="xs" c="dimmed">
+              No panels available for this workspace.
+            </Text>
+          </Stack>
         )}
       </div>
     </Stack>

@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --mux-surface: #121212;
   font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -14,7 +15,7 @@ body,
 
 body {
   min-width: 320px;
-  background: #0a0c10;
+  background: var(--mux-surface);
   color: #e6e9ef;
 }
 
@@ -22,7 +23,7 @@ body::before {
   position: fixed;
   z-index: -1;
   inset: 0;
-  background: radial-gradient(1200px 500px at 15% -10%, rgba(120, 140, 180, 0.08), transparent 60%);
+  background: radial-gradient(1200px 500px at 15% -10%, rgba(120, 140, 180, 0.07), transparent 60%);
   content: "";
   pointer-events: none;
 }
@@ -33,14 +34,14 @@ body::before {
 
 .glass-header,
 .glass-navbar {
-  background: rgba(20, 23, 30, 0.55) !important;
+  background: rgba(18, 18, 18, 0.55) !important;
   border-color: rgba(255, 255, 255, 0.07) !important;
   -webkit-backdrop-filter: blur(28px) saturate(140%);
   backdrop-filter: blur(28px) saturate(140%);
 }
 
 .glass-navbar {
-  background: rgba(16, 19, 25, 0.6) !important;
+  background: rgba(16, 16, 16, 0.6) !important;
 }
 
 .app-main {
@@ -69,7 +70,7 @@ body::before {
 
 .ws-toolbar {
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(20, 23, 30, 0.55);
+  background: rgba(18, 18, 18, 0.55);
   -webkit-backdrop-filter: blur(24px) saturate(140%);
   backdrop-filter: blur(24px) saturate(140%);
   min-height: 42px;
@@ -143,7 +144,7 @@ body::before {
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 10px;
   overflow: hidden;
-  background: var(--crepe-color-surface, rgba(10, 13, 18, 0.45));
+  background: #121212;
 }
 
 .crepe-root .milkdown {
@@ -411,7 +412,7 @@ html[data-mantine-color-scheme="light"] {
 }
 
 html[data-mantine-color-scheme="light"] body {
-  background: #f2f4f8;
+  background: #f4f5f7;
   color: #1c2230;
 }
 
@@ -420,25 +421,110 @@ html[data-mantine-color-scheme="light"] body::before {
 }
 
 html[data-mantine-color-scheme="light"] .glass-header,
-html[data-mantine-color-scheme="light"] .glass-navbar {
-  background: rgba(255, 255, 255, 0.6) !important;
+html[data-mantine-color-scheme="light"] .glass-navbar,
+html[data-mantine-color-scheme="light"] .ws-toolbar {
+  background: rgba(255, 255, 255, 0.62) !important;
   border-color: rgba(30, 40, 60, 0.08) !important;
 }
 
 html[data-mantine-color-scheme="light"] .glass-navbar {
-  background: rgba(255, 255, 255, 0.7) !important;
+  background: rgba(255, 255, 255, 0.72) !important;
 }
 
 html[data-mantine-color-scheme="light"] .glass-card {
-  background: rgba(255, 255, 255, 0.62) !important;
+  background: rgba(255, 255, 255, 0.66) !important;
   border: 1px solid rgba(30, 40, 60, 0.1) !important;
   box-shadow: 0 12px 36px rgba(30, 50, 90, 0.08);
 }
 
 html[data-mantine-color-scheme="light"] .glass-card:hover {
   border-color: rgba(30, 40, 60, 0.16) !important;
-  background: rgba(255, 255, 255, 0.78) !important;
+  background: rgba(255, 255, 255, 0.8) !important;
 }
+
+html[data-mantine-color-scheme="light"] .doc-panel,
+html[data-mantine-color-scheme="light"] .board-column {
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(30, 40, 60, 0.1);
+}
+
+html[data-mantine-color-scheme="light"] .doc-tree-row {
+  color: #5c6575;
+}
+
+html[data-mantine-color-scheme="light"] .doc-tree-row:hover {
+  background: rgba(30, 50, 90, 0.06);
+  color: #141a26;
+}
+
+html[data-mantine-color-scheme="light"] .mention-popover,
+html[data-mantine-color-scheme="light"] .wiki-suggest {
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(30, 40, 60, 0.12);
+  box-shadow: 0 12px 36px rgba(30, 50, 90, 0.14);
+}
+
+html[data-mantine-color-scheme="light"] .mention-item:hover,
+html[data-mantine-color-scheme="light"] .wiki-suggest-item.active,
+html[data-mantine-color-scheme="light"] .wiki-suggest-item:hover {
+  background: rgba(30, 50, 90, 0.07);
+}
+
+html[data-mantine-color-scheme="light"] .wiki-suggest-path {
+  color: #6b7280;
+}
+
+html[data-mantine-color-scheme="light"] .chat-composer-active {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.97)) padding-box,
+    conic-gradient(from var(--mux-angle), #6d5df6, #2e7cf6, #22d3ee, #a855f7, #6d5df6)
+      border-box;
+}
+
+html[data-mantine-color-scheme="light"] .terminal-embed {
+  background: #0d1117;
+}
+
+html[data-mantine-color-scheme="light"] .terminal-embed-header {
+  background: rgba(30, 40, 60, 0.06);
+  border-color: rgba(30, 40, 60, 0.1);
+}
+
+html[data-mantine-color-scheme="light"] .crepe-root {
+  border-color: rgba(30, 40, 60, 0.1);
+  background: #ffffff;
+}
+
+html[data-mantine-color-scheme="light"] .crepe-root .milkdown {
+  --crepe-color-background: #ffffff;
+  --crepe-color-on-background: #1f2328;
+  --crepe-color-surface: #ffffff;
+  --crepe-color-surface-low: #f6f8fa;
+  --crepe-color-on-surface: #1f2328;
+  --crepe-color-on-surface-variant: #57606a;
+  --crepe-color-outline: #d0d7de;
+  --crepe-color-primary: #0969da;
+  --crepe-color-secondary: #d0d7de;
+  --crepe-color-on-secondary: #1f2328;
+  --crepe-color-inverse: #1f2328;
+  --crepe-color-on-inverse: #ffffff;
+  --crepe-color-inline-code: #cf222e;
+  --crepe-color-error: #cf222e;
+  --crepe-color-hover: #f3f4f6;
+  --crepe-color-selected: #e8ecf1;
+  --crepe-color-inline-area: #eff2f5;
+}
+
+html[data-mantine-color-scheme="light"] .crepe-root .milkdown-slash-menu {
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(30, 40, 60, 0.12);
+}
+
+html[data-mantine-color-scheme="light"] .board-card {
+  background: rgba(255, 255, 255, 0.6) !important;
+  border-color: rgba(30, 40, 60, 0.1) !important;
+}
+
 
 html[data-mantine-color-scheme="light"] .workspace-select .mantine-Select-input {
   background: rgba(255, 255, 255, 0.6);
