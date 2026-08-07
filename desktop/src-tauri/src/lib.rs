@@ -9,12 +9,13 @@ pub mod ssh;
 pub mod store;
 pub mod workspace;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use tauri::Manager;
 
 /// Shared application state handed to Tauri commands.
 pub struct AppState {
     pub store: Mutex<store::Store>,
-    pub agents: Mutex<agent::AgentRegistry>,
+    pub agents: Arc<Mutex<agent::AgentRegistry>>,
     pub ptys: Mutex<pty::PtyRegistry>,
     pub codex: Mutex<codex::CodexRegistry>,
 }
@@ -38,7 +39,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .manage(AppState {
             store: Mutex::new(store),
-            agents: Mutex::new(agent::AgentRegistry::default()),
+            agents: Arc::new(Mutex::new(agent::AgentRegistry::default())),
             ptys: Mutex::new(pty::PtyRegistry::default()),
             codex: Mutex::new(codex::CodexRegistry::default()),
         })

@@ -806,7 +806,7 @@ export function ChatPane({ name }: ChatPaneProps) {
       withBorder
       padding="xs"
       radius="md"
-      style={{ height: "calc(100vh - 210px)", display: "flex", flexDirection: "column" }}
+      style={{ height: "100%", display: "flex", flexDirection: "column" }}
     >
       <Group justify="space-between" mb="xs" wrap="wrap" gap="xs">
         <Group gap="xs" wrap="nowrap">

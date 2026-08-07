@@ -1,0 +1,123 @@
+import { Card, Group, Stack, Text, Tooltip } from "@mantine/core";
+import {
+  IconPlayerPlay,
+  IconPlayerStop,
+  IconTerminal2,
+} from "@tabler/icons-react";
+import { useMuxStore, type WorkspaceTask } from "../stores/serverStore";
+import { sessionName } from "./TaskList";
+
+const COLUMNS: { key: string; label: string; dot: string }[] = [
+  { key: "running", label: "Running", dot: "task-dot-running" },
+  { key: "idle", label: "Idle", dot: "task-dot-idle" },
+  { key: "exited", label: "Exited", dot: "task-dot-exited" },
+  { key: "missing", label: "Missing", dot: "task-dot-disconnected" },
+];
+
+export function BoardView() {
+  const workspace = useMuxStore((s) => s.workspace);
+  const tasks = useMuxStore((s) => s.tasks);
+  const connections = useMuxStore((s) => s.connections);
+  const startTask = useMuxStore((s) => s.startTask);
+  const stopTask = useMuxStore((s) => s.stopTask);
+
+  if (!workspace) return null;
+
+  const connected = (host: string) =>
+    connections.find((connection) => connection.server === host)?.connected ?? false;
+
+  const stateOf = (task: WorkspaceTask) => {
+    if (!connected(task.host)) return "disconnected";
+    return tasks.find((item) => item.server === task.host && item.task === task.id)?.state ?? "missing";
+  };
+
+  const board: Record<string, WorkspaceTask[]> = {};
+  for (const column of COLUMNS) board[column.key] = [];
+  board.disconnected = [];
+  for (const task of workspace.tasks) {
+    const state = stateOf(task);
+    (board[state] ?? board.missing).push(task);
+  }
+
+  const run = (task: WorkspaceTask) =>
+    void startTask(task.host, sessionName(workspace.name, task.id), task.cwd, task.command).catch(
+      () => undefined,
+    );
+  const stop = (task: WorkspaceTask) =>
+    void stopTask(task.host, sessionName(workspace.name, task.id)).catch(() => undefined);
+
+  return (
+    <Stack gap={4} className="board-view">
+      <Group align="flex-start" gap="sm" wrap="nowrap" className="board-columns">
+        {COLUMNS.map((column) => (
+          <div key={column.key} className="board-column">
+            <Group gap={6} mb={4}>
+              <span className={`task-dot ${column.dot}`} />
+              <Text size="xs" fw={700}>
+                {column.label}
+              </Text>
+              <Text size="xs" c="dimmed">
+                {board[column.key].length}
+              </Text>
+            </Group>
+            <Stack gap={4}>
+              {board[column.key].map((task) => (
+                <Card
+                  key={task.id}
+                  withBorder
+                  radius="md"
+                  padding="xs"
+                  className="board-card"
+                >
+                  <Group justify="space-between" wrap="nowrap" gap="xs">
+                    <Group gap={6} style={{ minWidth: 0 }}>
+                      <IconTerminal2 size={13} />
+                      <Text size="xs" fw={600} truncate>
+                        {task.name}
+                      </Text>
+                    </Group>
+                    <Text size="xs" c="dimmed" truncate>
+                      {task.host}
+                    </Text>
+                  </Group>
+                  <Text size="xs" c="dimmed" ff="monospace" truncate mt={2}>
+                    {task.command}
+                  </Text>
+                  <Group gap={4} mt={6}>
+                    <Tooltip label="Run" withArrow>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => run(task)}
+                        disabled={!connected(task.host)}
+                        aria-label={`Run ${task.name}`}
+                      >
+                        <IconPlayerPlay size={13} />
+                      </button>
+                    </Tooltip>
+                    <Tooltip label="Stop" withArrow>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => stop(task)}
+                        disabled={!connected(task.host)}
+                        aria-label={`Stop ${task.name}`}
+                      >
+                        <IconPlayerStop size={13} />
+                      </button>
+                    </Tooltip>
+                  </Group>
+                </Card>
+              ))}
+              {board[column.key].length === 0 && (
+                <Text size="xs" c="dimmed" p="xs">
+                  Empty
+                </Text>
+              )}
+            </Stack>
+          </div>
+        ))}
+      </Group>
+    </Stack>
+  );
+}

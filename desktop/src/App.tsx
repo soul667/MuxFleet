@@ -3,7 +3,6 @@ import {
   AppShell,
   ColorSchemeScript,
   MantineProvider,
-  Stack,
   Text,
 } from "@mantine/core";
 import { useMuxStore } from "./stores/serverStore";
@@ -90,10 +89,8 @@ export default function App() {
           <AppShell.Navbar className="glass-navbar">
             <Sidebar servers={servers} />
           </AppShell.Navbar>
-          <AppShell.Main className="app-main">
-            <Stack gap="sm">
-              <WorkspacePane />
-            </Stack>
+          <AppShell.Main className="app-main ws-main">
+            <WorkspacePane />
           </AppShell.Main>
         </AppShell>
         <SettingsModal opened={settingsOpen} onClose={closeSettings} initialTab={settingsTab} />

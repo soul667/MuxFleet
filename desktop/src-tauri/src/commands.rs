@@ -20,29 +20,45 @@ pub fn list_servers(_state: State<AppState>) -> Result<Vec<String>, String> {
     workspace::saved_hosts()
 }
 
-/// Establish the local agent and one SSH-backed agent for every configured host.
+/// Establish the local agent and one SSH-backed agent for every configured
+/// host. Hosts are connected concurrently so one unreachable host can never
+/// block the others or keep the whole UI "offline".
 #[tauri::command]
 pub fn connect_all(state: State<AppState>) -> Result<Vec<Value>, String> {
     let hosts = workspace::saved_hosts()?;
-    let local = agent::local_agent_command();
-    let mut out = Vec::new();
+    let registry = state.agents.clone();
+    let (tx, rx) = std::sync::mpsc::channel::<(String, Result<(), String>)>();
 
+    let mut handles = Vec::new();
     for alias in hosts {
-        if alias == "local" {
-            match state.agents.lock().unwrap().connect(&alias, &local) {
-                Ok(()) => out.push(json!({"server": alias, "connected": true})),
-                Err(e) => out.push(json!({"server": alias, "connected": false, "error": e})),
-            }
-            continue;
-        }
+        let registry = registry.clone();
+        let tx = tx.clone();
+        let command = if alias == "local" {
+            agent::local_agent_command()
+        } else {
+            agent::ssh_control_argv(
+                &alias,
+                &agent::ssh_agent_command("git+https://github.com/soul667/MuxFleet", "main"),
+            )
+        };
+        handles.push(std::thread::spawn(move || {
+            let result = registry
+                .lock()
+                .unwrap()
+                .connect(&alias, &command);
+            let _ = tx.send((alias, result));
+        }));
+    }
+    drop(tx);
 
-        let remote = agent::ssh_control_argv(
-            &alias,
-            &agent::ssh_agent_command("git+https://github.com/soul667/MuxFleet", "main"),
-        );
-        match state.agents.lock().unwrap().connect(&alias, &remote) {
+    let mut out = Vec::new();
+    for handle in handles {
+        let _ = handle.join();
+    }
+    while let Ok((alias, result)) = rx.recv() {
+        match result {
             Ok(()) => out.push(json!({"server": alias, "connected": true})),
-            Err(e) => out.push(json!({"server": alias, "connected": false, "error": e})),
+            Err(error) => out.push(json!({"server": alias, "connected": false, "error": error})),
         }
     }
     Ok(out)

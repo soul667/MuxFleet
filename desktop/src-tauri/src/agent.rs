@@ -40,6 +40,7 @@ impl AgentConnection {
             .map_err(|e| format!("failed to spawn agent for {alias}: {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?;
         let stdout = child.stdout.take().ok_or("no stdout")?;
+        let stderr = child.stderr.take().ok_or("no stderr")?;
 
         let conn = Arc::new(AgentConnection {
             alias: alias.to_string(),
@@ -48,6 +49,22 @@ impl AgentConnection {
             pending: Arc::new(Mutex::new(HashMap::new())),
             next_id: Mutex::new(0),
         });
+
+        // Stderr collector: captures startup failures for diagnostics.
+        let stderr_tail: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+        {
+            let stderr_tail = stderr_tail.clone();
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stderr);
+                let mut buffer = Vec::new();
+                if let Ok(read) = reader.read_until(0, &mut buffer) {
+                    if read > 0 {
+                        *stderr_tail.lock().unwrap() =
+                            String::from_utf8_lossy(&buffer).trim().to_string();
+                    }
+                }
+            });
+        }
 
         // Reader thread.
         let pending = conn.pending.clone();
@@ -83,13 +100,18 @@ impl AgentConnection {
             }
         });
 
-        match conn.call("hello", json!({})) {
+        match conn.call_timeout("hello", json!({}), 12) {
             Ok(_) => Ok(conn),
             Err(error) => {
+                let detail = stderr_tail.lock().unwrap().clone();
                 if let Ok(mut child) = conn._child.lock() {
                     child.kill().ok();
                 }
-                Err(format!("agent {alias} did not become ready: {error}"))
+                let mut message = format!("agent {alias} did not become ready: {error}");
+                if !detail.is_empty() {
+                    message.push_str(&format!(" | stderr: {}", detail.chars().take(200).collect::<String>()));
+                }
+                Err(message)
             }
         }
     }

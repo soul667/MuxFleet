@@ -32,6 +32,7 @@ import { useMuxStore, type WorkspaceDocumentSummary } from "../stores/serverStor
 import { buildDocTree, type DocTreeNode } from "../lib/docTree";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { GraphView } from "./GraphView";
+import { TaskList } from "./TaskList";
 
 const WIKILINK_RE = /\[\[([^|\]]+)(?:\|([^\]]+))?\]\]/g;
 
@@ -430,125 +431,142 @@ export function DocumentPane() {
 
   if (documentLoading && !activeDocumentPath) {
     return (
-      <Card className="glass-card" withBorder padding="lg" radius="md">
+      <div className="doc-pane">
         <Text size="xs" c="dimmed">
           Loading documents…
         </Text>
-      </Card>
+      </div>
     );
   }
 
   if (!activeDocumentPath) {
     return (
       <>
-        <Card className="glass-card" withBorder padding="sm" radius="md">
-          <Stack gap="xs">
-            <Group justify="space-between" wrap="nowrap">
-              <Group gap="xs">
-                <IconFolderOpen size={16} />
-                <Text size="sm" fw={700}>
-                  Docs
-                </Text>
-                <Badge size="xs" variant="light">
-                  {documents.length} files
-                </Badge>
-              </Group>
-              <Group gap={4} wrap="nowrap">
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconFilePlus size={13} />}
-                  onClick={() => setNewDocOpen(true)}
-                >
-                  New document
-                </Button>
-                <Tooltip label="Quick switcher (⌘P)">
-                  <Button
-                    size="xs"
-                    variant="subtle"
-                    leftSection={<IconSearch size={13} />}
-                    onClick={() => setSwitcherOpen(true)}
-                  >
-                    Go to
-                  </Button>
-                </Tooltip>
+        <div className="doc-pane">
+          <Group justify="space-between" wrap="nowrap" className="doc-pane-header">
+            <Group gap="xs">
+              <IconFolderOpen size={16} />
+              <Text size="sm" fw={700}>
+                Docs
+              </Text>
+              <Badge size="xs" variant="light">
+                {documents.length} files
+              </Badge>
+            </Group>
+            <Group gap={4} wrap="nowrap">
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconFilePlus size={13} />}
+                onClick={() => setNewDocOpen(true)}
+              >
+                New document
+              </Button>
+              <Tooltip label="Quick switcher (⌘P)">
                 <Button
                   size="xs"
                   variant="subtle"
-                  leftSection={showArchived ? <IconArchiveOff size={13} /> : <IconArchive size={13} />}
-                  onClick={() => setShowArchived((value) => !value)}
+                  leftSection={<IconSearch size={13} />}
+                  onClick={() => setSwitcherOpen(true)}
                 >
-                  Archived ({archived.length})
+                  Go to
                 </Button>
-              </Group>
+              </Tooltip>
+              <Button
+                size="xs"
+                variant="subtle"
+                leftSection={showArchived ? <IconArchiveOff size={13} /> : <IconArchive size={13} />}
+                onClick={() => setShowArchived((value) => !value)}
+              >
+                Archived ({archived.length})
+              </Button>
             </Group>
+          </Group>
 
+          <div className="doc-pane-scroll">
             {error && (
               <Text c="red" size="xs">
                 {error}
               </Text>
             )}
 
-            {tree.length > 0 ? (
-              <TreeList nodes={tree} depth={0} onOpen={(path) => void loadDocument(path)} />
-            ) : (
-              <Text size="xs" c="dimmed" p="sm">
-                No documents yet — create one above.
-              </Text>
-            )}
-
-            {activeWorkspaceName && <TagCloud workspace={activeWorkspaceName} />}
-
-            {activeWorkspaceName && documents.length > 0 && (
-              <GraphView workspace={activeWorkspaceName} documents={documents} />
-            )}
-
-            <Collapse expanded={showArchived}>
-              <Stack gap={2} mt="xs">
-                <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                  Archived
-                </Text>
-                {archived.length === 0 && (
-                  <Text size="xs" c="dimmed">
-                    Nothing archived.
+            <div className="doc-home-grid">
+              <div className="doc-home-left">
+                <div className="doc-panel">
+                  <Text size="xs" c="dimmed" tt="uppercase" fw={700} mb={4}>
+                    Notes
                   </Text>
-                )}
-                {archived.map((document) => (
-                  <Group key={document.path} gap={6} className="doc-tree-row" wrap="nowrap">
-                    <IconArchive size={13} />
-                    <Text size="xs" truncate style={{ flex: 1 }}>
-                      {document.path.replace(/^\.archive\//, "")}
+                  {tree.length > 0 ? (
+                    <TreeList nodes={tree} depth={0} onOpen={(path) => void loadDocument(path)} />
+                  ) : (
+                    <Text size="xs" c="dimmed" p="sm">
+                      No documents yet — create one above.
                     </Text>
-                    <Tooltip label="Restore">
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={() => void unarchiveDocument(document.path).catch(() => undefined)}
-                        aria-label="Restore"
-                      >
-                        <IconArchiveOff size={13} />
-                      </button>
-                    </Tooltip>
-                    <Tooltip label="Delete forever">
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={() => {
-                          if (window.confirm(`Delete "${document.path}" permanently?`)) {
-                            void deleteDocument(document.path).catch(() => undefined);
-                          }
-                        }}
-                        aria-label="Delete forever"
-                      >
-                        <IconTrash size={13} />
-                      </button>
-                    </Tooltip>
-                  </Group>
-                ))}
-              </Stack>
-            </Collapse>
-          </Stack>
-        </Card>
+                  )}
+                  {activeWorkspaceName && <TagCloud workspace={activeWorkspaceName} />}
+                </div>
+
+                {activeWorkspaceName && documents.length > 0 && (
+                  <GraphView workspace={activeWorkspaceName} documents={documents} />
+                )}
+
+                <Collapse expanded={showArchived}>
+                  <Stack gap={2} mt="xs">
+                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
+                      Archived
+                    </Text>
+                    {archived.length === 0 && (
+                      <Text size="xs" c="dimmed">
+                        Nothing archived.
+                      </Text>
+                    )}
+                    {archived.map((document) => (
+                      <Group key={document.path} gap={6} className="doc-tree-row" wrap="nowrap">
+                        <IconArchive size={13} />
+                        <Text size="xs" truncate style={{ flex: 1 }}>
+                          {document.path.replace(/^\.archive\//, "")}
+                        </Text>
+                        <Tooltip label="Restore">
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => void unarchiveDocument(document.path).catch(() => undefined)}
+                            aria-label="Restore"
+                          >
+                            <IconArchiveOff size={13} />
+                          </button>
+                        </Tooltip>
+                        <Tooltip label="Delete forever">
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => {
+                              if (window.confirm(`Delete "${document.path}" permanently?`)) {
+                                void deleteDocument(document.path).catch(() => undefined);
+                              }
+                            }}
+                            aria-label="Delete forever"
+                          >
+                            <IconTrash size={13} />
+                          </button>
+                        </Tooltip>
+                      </Group>
+                    ))}
+                  </Stack>
+                </Collapse>
+              </div>
+
+              <div className="doc-home-right">
+                <div className="doc-panel">
+                  <Text size="xs" c="dimmed" tt="uppercase" fw={700} mb={4}>
+                    Tasks
+                  </Text>
+                  <TaskList embedded />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <NewDocModal
           opened={newDocOpen}
@@ -568,26 +586,25 @@ export function DocumentPane() {
 
   return (
     <>
-      <Card className="glass-card" withBorder padding="sm" radius="md">
-        <Stack gap="xs">
-          <Group justify="space-between" wrap="nowrap" gap="xs">
-            <Group gap={6} style={{ minWidth: 0 }}>
-              <Tooltip label="Docs home">
-                <button type="button" className="icon-btn" onClick={openDocsHome} aria-label="Docs home">
-                  <IconHome size={15} />
-                </button>
-              </Tooltip>
-              <IconFileText size={14} />
-              <Text size="xs" fw={700} ff="monospace" truncate>
-                {activeDocumentPath}
-              </Text>
-              {documentDirty && (
-                <Badge size="xs" variant="light">
-                  unsaved
-                </Badge>
-              )}
-            </Group>
-            <Group gap={4} wrap="nowrap">
+      <div className="doc-pane">
+        <Group justify="space-between" wrap="nowrap" gap="xs" className="doc-pane-header">
+          <Group gap={6} style={{ minWidth: 0 }}>
+            <Tooltip label="Docs home">
+              <button type="button" className="icon-btn" onClick={openDocsHome} aria-label="Docs home">
+                <IconHome size={15} />
+              </button>
+            </Tooltip>
+            <IconFileText size={14} />
+            <Text size="xs" fw={700} ff="monospace" truncate>
+              {activeDocumentPath}
+            </Text>
+            {documentDirty && (
+              <Badge size="xs" variant="light">
+                unsaved
+              </Badge>
+            )}
+          </Group>
+          <Group gap={4} wrap="nowrap">
               <Button
                 size="xs"
                 variant="light"
@@ -662,8 +679,7 @@ export function DocumentPane() {
               content={documentContent}
             />
           )}
-        </Stack>
-      </Card>
+      </div>
 
       <NewDocModal
         opened={newDocOpen}

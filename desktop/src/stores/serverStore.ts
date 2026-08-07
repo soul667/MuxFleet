@@ -42,7 +42,7 @@ export interface WorkspaceDocument {
   updatedAt: number;
 }
 
-export type WorkspacePanel = "tasks" | "docs" | "chat";
+export type WorkspacePanel = "tasks" | "docs" | "board" | "chat";
 
 export interface TaskState {
   session: string;
@@ -204,10 +204,11 @@ export const useMuxStore = create<MuxState>((set, get) => ({
   },
 
   loadWorkspace: async (name) => {
-    if (
-      (get().workspaceDirty || get().documentDirty) &&
-      !window.confirm("Discard unsaved workspace or document changes?")
-    ) {
+    if (get().documentDirty) {
+      // Auto-save the open document before switching workspaces.
+      await get().saveDocument().catch(() => undefined);
+    }
+    if (get().workspaceDirty && !window.confirm("Discard unsaved workspace changes?")) {
       return;
     }
     set({ loadingWorkspace: true, error: null });
