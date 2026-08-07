@@ -31,6 +31,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useMuxStore, type WorkspaceDocumentSummary } from "../stores/serverStore";
 import { buildDocTree, type DocTreeNode } from "../lib/docTree";
 import { MarkdownEditor } from "./MarkdownEditor";
+import { GraphView } from "./GraphView";
 
 const WIKILINK_RE = /\[\[([^|\]]+)(?:\|([^\]]+))?\]\]/g;
 
@@ -131,15 +132,18 @@ function LinksPanel({
 
   useEffect(() => {
     let cancelled = false;
-    invoke<WorkspaceDocumentSummary[]>("document_backlinks", { name: workspace, path })
-      .then((links) => {
-        if (!cancelled) setBacklinks(links ?? []);
-      })
-      .catch(() => undefined);
+    const timer = window.setTimeout(() => {
+      invoke<WorkspaceDocumentSummary[]>("document_backlinks", { name: workspace, path })
+        .then((links) => {
+          if (!cancelled) setBacklinks(links ?? []);
+        })
+        .catch(() => undefined);
+    }, 500);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [workspace, path]);
+  }, [workspace, path, content]);
 
   const outlinks = useMemo(() => extractOutlinks(content, documents), [content, documents]);
   const total = outlinks.length + backlinks.length;
@@ -495,6 +499,10 @@ export function DocumentPane() {
 
             {activeWorkspaceName && <TagCloud workspace={activeWorkspaceName} />}
 
+            {activeWorkspaceName && documents.length > 0 && (
+              <GraphView workspace={activeWorkspaceName} documents={documents} />
+            )}
+
             <Collapse expanded={showArchived}>
               <Stack gap={2} mt="xs">
                 <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
@@ -640,6 +648,7 @@ export function DocumentPane() {
           <MarkdownEditor
             key={activeDocumentPath}
             content={documentContent}
+            documents={documents}
             dirty={documentDirty}
             saving={documentSaving}
             onContentChange={setDocumentContent}

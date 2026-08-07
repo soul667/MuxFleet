@@ -340,6 +340,51 @@ pub fn docs_with_tag(name: &str, tag: &str) -> Result<Vec<DocumentSummary>, Stri
     Ok(out)
 }
 
+/// Graph edges: every `[[...]]` wiki link resolved to its target document
+/// path (by path or title). Self-links and unresolvable targets are skipped.
+pub fn links(name: &str) -> Result<Vec<(String, String)>, String> {
+    let summaries = list(name)?;
+    let mut edges = Vec::new();
+    for summary in &summaries {
+        let Ok(document) = load(name, &summary.path) else {
+            continue;
+        };
+        for target in extract_wikilinks(&document.content) {
+            let resolved = summaries
+                .iter()
+                .find(|candidate| candidate.path == target || candidate.path.ends_with(&format!("/{target}")))
+                .or_else(|| summaries.iter().find(|candidate| candidate.title == target));
+            if let Some(resolved) = resolved {
+                if resolved.path != summary.path
+                    && !edges.iter().any(|(from, to)| *from == summary.path && *to == resolved.path)
+                {
+                    edges.push((summary.path.clone(), resolved.path.clone()));
+                }
+            }
+        }
+    }
+    Ok(edges)
+}
+
+/// `[[target]]` / `[[target|alias]]` targets without the alias part.
+fn extract_wikilinks(content: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    let mut rest = content;
+    while let Some(start) = rest.find("[[") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find("]]") else {
+            break;
+        };
+        let inner = &after[..end];
+        let target = inner.split('|').next().unwrap_or(inner).trim();
+        if !target.is_empty() && !target.contains('[') && !target.contains(']') {
+            targets.push(target.to_string());
+        }
+        rest = &after[end + 2..];
+    }
+    targets
+}
+
 fn extract_tags(content: &str) -> Vec<String> {
     let mut tags = Vec::new();
     let mut in_fence = false;
@@ -560,6 +605,21 @@ mod tests {
             assert!(!map.contains(&"notatag".to_string()));
             assert!(!map.contains(&"deep".to_string()));
             assert!(!map.contains(&"learning".to_string()));
+        });
+    }
+
+    #[test]
+    fn links_resolve_wikilinks_to_paths() {
+        with_temp_home(|| {
+            ensure_workspace("demo").unwrap();
+            save("demo", "index.md", "# Index\n").unwrap();
+            save("demo", "setup.md", "# Setup\nSee [[Index|home]] and [[index.md]].\n").unwrap();
+            save("demo", "orphan.md", "# Orphan\n").unwrap();
+
+            let edges = links("demo").unwrap();
+            assert!(edges.contains(&("setup.md".to_string(), "index.md".to_string())));
+            assert!(!edges.contains(&("orphan.md".to_string(), "index.md".to_string())));
+            assert_eq!(edges.len(), 1);
         });
     }
 }

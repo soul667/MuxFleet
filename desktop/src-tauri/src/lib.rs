@@ -72,6 +72,7 @@ pub fn run() {
             commands::document_backlinks,
             commands::document_tags,
             commands::documents_with_tag,
+            commands::document_links,
             commands::export_markdown,
             commands::replace_markdown,
             commands::add_task,

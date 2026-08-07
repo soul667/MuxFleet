@@ -304,6 +304,11 @@ pub fn documents_with_tag(name: String, tag: String) -> Result<Vec<crate::docs::
 }
 
 #[tauri::command]
+pub fn document_links(name: String) -> Result<Vec<(String, String)>, String> {
+    crate::docs::links(&name)
+}
+
+#[tauri::command]
 pub fn add_task(
     name: String,
     task_name: String,
