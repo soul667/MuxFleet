@@ -16,6 +16,14 @@ pub struct Settings {
     pub last_sync_at: Option<String>,
     #[serde(default)]
     pub last_sync_error: Option<String>,
+    #[serde(default)]
+    pub ai_enabled: bool,
+    #[serde(default)]
+    pub ai_base_url: String,
+    #[serde(default)]
+    pub ai_api_key: String,
+    #[serde(default)]
+    pub ai_model: String,
 }
 
 impl Default for Settings {
@@ -25,6 +33,10 @@ impl Default for Settings {
             sync_enabled: true,
             last_sync_at: None,
             last_sync_error: None,
+            ai_enabled: false,
+            ai_base_url: String::new(),
+            ai_api_key: String::new(),
+            ai_model: String::new(),
         }
     }
 }

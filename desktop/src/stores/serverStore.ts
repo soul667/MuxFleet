@@ -81,6 +81,19 @@ export interface SyncSettings {
   syncEnabled: boolean;
   lastSyncAt: string | null;
   lastSyncError: string | null;
+  aiEnabled: boolean;
+  aiBaseUrl: string;
+  aiApiKey: string;
+  aiModel: string;
+}
+
+export interface Favorite {
+  id: string;
+  type: "link" | "repo" | "snippet";
+  title: string;
+  url?: string | null;
+  code?: string | null;
+  created_at: number;
 }
 
 interface MuxState {
@@ -107,10 +120,10 @@ interface MuxState {
   applying: boolean;
   sync: SyncSettings;
   settingsOpen: boolean;
-  settingsTab: "sync" | "workspace";
+  settingsTab: "sync" | "workspace" | "ai";
   error: string | null;
   initialize: () => Promise<void>;
-  openSettings: (tab?: "sync" | "workspace") => void;
+  openSettings: (tab?: "sync" | "workspace" | "ai") => void;
   closeSettings: () => void;
   loadWorkspace: (name: string) => Promise<void>;
   loadDocuments: (name: string) => Promise<void>;
@@ -126,6 +139,13 @@ interface MuxState {
   renameDocument: (from: string, to: string) => Promise<void>;
   refreshArchived: () => Promise<void>;
   addTask: (taskName: string, host: string, command: string) => Promise<void>;
+  updateTask: (task: WorkspaceTask) => Promise<void>;
+  removeTask: (taskId: string) => Promise<void>;
+  favorites: Favorite[];
+  loadFavorites: () => Promise<void>;
+  addFavorite: (kind: Favorite["type"], title: string, url?: string, code?: string) => Promise<void>;
+  updateFavorite: (favorite: Favorite) => Promise<void>;
+  deleteFavorite: (id: string) => Promise<void>;
   setWorkspaceYaml: (yaml: string) => void;
   setPreviewTaskId: (taskId: string | null) => void;
   saveWorkspace: () => Promise<void>;
@@ -164,6 +184,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
   documentLoading: false,
   documentSaving: false,
   activePanel: "core/tasks",
+  favorites: [],
   previewTaskId: null,
   connecting: false,
   loadingWorkspace: false,
@@ -174,6 +195,10 @@ export const useMuxStore = create<MuxState>((set, get) => ({
     syncEnabled: true,
     lastSyncAt: null,
     lastSyncError: null,
+    aiEnabled: false,
+    aiBaseUrl: "",
+    aiApiKey: "",
+    aiModel: "",
   },
   settingsOpen: false,
   settingsTab: "sync",
@@ -229,6 +254,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
       });
       await get().loadDocuments(name);
       await get().refreshArchived();
+      await get().loadFavorites();
     } catch (error) {
       set({ error: messageOf(error) });
       throw error;
@@ -474,6 +500,120 @@ export const useMuxStore = create<MuxState>((set, get) => ({
         workspaceYaml: document.yaml,
         workspaceDirty: false,
       });
+    } catch (error) {
+      set({ error: messageOf(error) });
+      throw error;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  updateTask: async (task) => {
+    const { activeWorkspaceName } = get();
+    if (!activeWorkspaceName) return;
+    set({ saving: true, error: null });
+    try {
+      const document = await invoke<WorkspaceYamlDocument>("update_task", {
+        name: activeWorkspaceName,
+        task,
+      });
+      set({
+        workspace: document.workspace,
+        workspaceYaml: document.yaml,
+        workspaceDirty: false,
+      });
+    } catch (error) {
+      set({ error: messageOf(error) });
+      throw error;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  removeTask: async (taskId) => {
+    const { activeWorkspaceName } = get();
+    if (!activeWorkspaceName) return;
+    set({ saving: true, error: null });
+    try {
+      const document = await invoke<WorkspaceYamlDocument>("remove_task", {
+        name: activeWorkspaceName,
+        taskId,
+      });
+      set({
+        workspace: document.workspace,
+        workspaceYaml: document.yaml,
+        workspaceDirty: false,
+      });
+    } catch (error) {
+      set({ error: messageOf(error) });
+      throw error;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  loadFavorites: async () => {
+    const { activeWorkspaceName } = get();
+    if (!activeWorkspaceName) return;
+    try {
+      const favorites = (await invoke<Favorite[]>("list_favorites", {
+        name: activeWorkspaceName,
+      })) ?? [];
+      set({ favorites });
+    } catch (error) {
+      set({ error: messageOf(error) });
+    }
+  },
+
+  addFavorite: async (kind, title, url, code) => {
+    const { activeWorkspaceName } = get();
+    if (!activeWorkspaceName) return;
+    set({ saving: true, error: null });
+    try {
+      const favorites = (await invoke<Favorite[]>("add_favorite", {
+        name: activeWorkspaceName,
+        kind,
+        title,
+        url: url ?? null,
+        code: code ?? null,
+      })) ?? [];
+      set({ favorites });
+    } catch (error) {
+      set({ error: messageOf(error) });
+      throw error;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  updateFavorite: async (favorite) => {
+    const { activeWorkspaceName } = get();
+    if (!activeWorkspaceName) return;
+    set({ saving: true, error: null });
+    try {
+      const favorites = (await invoke<Favorite[]>("update_favorite", {
+        name: activeWorkspaceName,
+        favorite,
+      })) ?? [];
+      set({ favorites });
+    } catch (error) {
+      set({ error: messageOf(error) });
+      throw error;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  deleteFavorite: async (id) => {
+    const { activeWorkspaceName } = get();
+    if (!activeWorkspaceName) return;
+    set({ saving: true, error: null });
+    try {
+      const favorites = (await invoke<Favorite[]>("delete_favorite", {
+        name: activeWorkspaceName,
+        id,
+      })) ?? [];
+      set({ favorites });
     } catch (error) {
       set({ error: messageOf(error) });
       throw error;

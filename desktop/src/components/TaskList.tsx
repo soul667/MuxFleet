@@ -6,16 +6,21 @@ import {
   Group,
   Stack,
   Text,
+  Tooltip,
 } from "@mantine/core";
 import {
   IconChevronDown,
   IconChevronRight,
+  IconFilePlus,
+  IconPencil,
   IconPlayerPlay,
   IconPlayerStop,
   IconTerminal2,
+  IconTrash,
 } from "@tabler/icons-react";
 import { useMuxStore, type WorkspaceTask } from "../stores/serverStore";
 import { TerminalPane } from "./TerminalPane";
+import { TaskEditorModal, type TaskEditorValues } from "./TaskEditorModal";
 
 export function sessionName(workspace: string, task: string) {
   return `muxfleet__${workspace}__${task}`;
@@ -32,6 +37,8 @@ const STATE_BADGE: Record<string, [string, string]> = {
 export function TaskList({ embedded = false }: { embedded?: boolean }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editing, setEditing] = useState<TaskEditorValues | null>(null);
   const workspace = useMuxStore((s) => s.workspace);
   const previewTaskId = useMuxStore((s) => s.previewTaskId);
   const activeWorkspaceName = useMuxStore((s) => s.activeWorkspaceName);
@@ -40,6 +47,9 @@ export function TaskList({ embedded = false }: { embedded?: boolean }) {
   const setPreviewTaskId = useMuxStore((s) => s.setPreviewTaskId);
   const startTask = useMuxStore((s) => s.startTask);
   const stopTask = useMuxStore((s) => s.stopTask);
+  const addTask = useMuxStore((s) => s.addTask);
+  const updateTask = useMuxStore((s) => s.updateTask);
+  const removeTask = useMuxStore((s) => s.removeTask);
 
   const connected = (host: string) =>
     connections.find((connection) => connection.server === host)?.connected ?? false;
@@ -81,8 +91,53 @@ export function TaskList({ embedded = false }: { embedded?: boolean }) {
 
   if (!workspace) return null;
 
+  const saveTask = async (values: TaskEditorValues) => {
+    try {
+      if (values.id) {
+        await updateTask(values as WorkspaceTask);
+      } else {
+        await addTask(values.name, values.host, values.command);
+      }
+    } catch (error) {
+      setActionError(String(error));
+    }
+  };
+
+  const remove = async (task: WorkspaceTask) => {
+    if (!window.confirm(`Delete task "${task.name}"?`)) return;
+    try {
+      await removeTask(task.id);
+    } catch (error) {
+      setActionError(String(error));
+    }
+  };
+
   return (
     <Stack gap={4} className="task-list">
+      {!embedded && (
+        <Group justify="space-between" px={2} mb={2}>
+          <Text size="xs" c="dimmed">
+            {workspace.tasks.length} tasks
+          </Text>
+          <Button
+            size="xs"
+            variant="light"
+            leftSection={<IconFilePlus size={13} />}
+            onClick={() => {
+              setEditing(null);
+              setEditorOpen(true);
+            }}
+          >
+            New task
+          </Button>
+        </Group>
+      )}
+      <TaskEditorModal
+        opened={editorOpen}
+        initial={editing}
+        onClose={() => setEditorOpen(false)}
+        onSubmit={(values) => void saveTask(values)}
+      />
       {(actionError || useMuxStore.getState().error) && (
         <Text
           className="glass-card"
@@ -108,6 +163,18 @@ export function TaskList({ embedded = false }: { embedded?: boolean }) {
           onRun={() => void run(task)}
           onStop={() => void stop(task)}
           onPreview={() => togglePreview(task)}
+          onEdit={() => {
+            setEditing({
+              id: task.id,
+              name: task.name,
+              host: task.host,
+              cwd: task.cwd,
+              command: task.command,
+              autostart: task.autostart,
+            });
+            setEditorOpen(true);
+          }}
+          onDelete={() => void remove(task)}
         />
       ))}
       {workspace.tasks.length === 0 && (
@@ -133,6 +200,8 @@ function TaskRow({
   onRun,
   onStop,
   onPreview,
+  onEdit,
+  onDelete,
 }: {
   task: WorkspaceTask;
   index: number;
@@ -145,6 +214,8 @@ function TaskRow({
   onRun: () => void;
   onStop: () => void;
   onPreview: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
 }) {
   const state = connected ? (actual?.state ?? "missing") : "disconnected";
   const [color, label] = STATE_BADGE[state] ?? STATE_BADGE.missing;
@@ -203,6 +274,30 @@ function TaskRow({
           >
             Stop
           </Button>
+          {!embedded && (
+            <>
+              <Tooltip label="Edit task" withArrow>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={onEdit}
+                  aria-label="Edit task"
+                >
+                  <IconPencil size={13} />
+                </button>
+              </Tooltip>
+              <Tooltip label="Delete task" withArrow>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={onDelete}
+                  aria-label="Delete task"
+                >
+                  <IconTrash size={13} />
+                </button>
+              </Tooltip>
+            </>
+          )}
         </Group>
       </Group>
       {expanded && (

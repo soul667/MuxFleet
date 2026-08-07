@@ -14,6 +14,7 @@ export type TerminalStatus = "connecting" | "connected" | "error" | "closed";
 export interface TerminalSession {
   status: TerminalStatus;
   error: string | null;
+  retry: () => void;
 }
 
 function toBytes(chunk: TerminalChunk): Uint8Array {
@@ -33,6 +34,7 @@ export function useTerminalSession(
   const pendingResizeRef = useRef<{ cols: number; rows: number } | null>(null);
   const [status, setStatus] = useState<TerminalStatus>("connecting");
   const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -149,7 +151,7 @@ export function useTerminalSession(
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [server, session]);
+  }, [server, session, tick]);
 
-  return { status, error };
+  return { status, error, retry: () => setTick((value) => value + 1) };
 }

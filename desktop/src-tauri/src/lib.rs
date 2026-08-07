@@ -3,6 +3,7 @@ pub mod chat;
 pub mod codex;
 pub mod commands;
 pub mod docs;
+pub mod favorites;
 pub mod pty;
 pub mod settings;
 pub mod ssh;

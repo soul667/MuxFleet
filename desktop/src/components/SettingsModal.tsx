@@ -12,6 +12,7 @@ import {
   Stack,
   Switch,
   Text,
+  TextInput,
   Textarea,
   Tooltip,
 } from "@mantine/core";
@@ -29,7 +30,7 @@ import {
 import { useMuxStore } from "../stores/serverStore";
 import { SYNC_URL } from "../lib/sync";
 
-export type SettingsTab = "sync" | "workspace";
+export type SettingsTab = "sync" | "workspace" | "ai";
 
 interface SettingsModalProps {
   opened: boolean;
@@ -100,6 +101,7 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
         data={[
           { label: "Cloud sync", value: "sync" },
           { label: "Workspace board", value: "workspace" },
+          { label: "AI", value: "ai" },
         ]}
       />
 
@@ -287,6 +289,54 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
             </Card>
           </Stack>
         ))}
+
+      {tab === "ai" && (
+        <Stack gap="md">
+          <Card withBorder radius="md" padding="sm">
+            <Group justify="space-between" mb="sm">
+              <Switch
+                label="Inline AI completion in notes"
+                checked={sync.aiEnabled}
+                onChange={(event) =>
+                  void run(() => saveSyncSettings({ aiEnabled: event.currentTarget.checked }))
+                }
+                size="xs"
+              />
+              <Badge size="sm" variant="light" color={sync.aiEnabled ? "teal" : "gray"}>
+                {sync.aiEnabled ? "Enabled" : "Disabled"}
+              </Badge>
+            </Group>
+            <Text size="xs" c="dimmed" mb="sm">
+              Any OpenAI-compatible endpoint works (OpenAI, DeepSeek, Ollama at http://localhost:11434/v1 …).
+              Select text in a note and run the AI prompt to get streaming completions.
+            </Text>
+            <TextInput
+              label="Base URL"
+              placeholder="https://api.openai.com/v1"
+              value={sync.aiBaseUrl}
+              onChange={(event) => void run(() => saveSyncSettings({ aiBaseUrl: event.currentTarget.value }))}
+              size="xs"
+              mb="xs"
+            />
+            <TextInput
+              label="API key"
+              placeholder="sk-…"
+              value={sync.aiApiKey}
+              onChange={(event) => void run(() => saveSyncSettings({ aiApiKey: event.currentTarget.value }))}
+              size="xs"
+              mb="xs"
+            />
+            <TextInput
+              label="Model"
+              placeholder="gpt-4o-mini / deepseek-chat / qwen2.5"
+              value={sync.aiModel}
+              onChange={(event) => void run(() => saveSyncSettings({ aiModel: event.currentTarget.value }))}
+              size="xs"
+            />
+          </Card>
+        </Stack>
+      )}
+
     </Modal>
   );
 }

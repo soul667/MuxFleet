@@ -365,6 +365,30 @@ pub fn add_task(
 }
 
 #[tauri::command]
+pub fn update_task(
+    name: String,
+    task: crate::workspace::Task,
+) -> Result<Value, String> {
+    let (mut workspace, _) = crate::workspace::load(&name)?;
+    let Some(target) = workspace.tasks.iter_mut().find(|t| t.id == task.id) else {
+        return Err(format!("task not found: {}", task.id));
+    };
+    *target = task;
+    let yaml = serde_yaml::to_string(&workspace).map_err(|e| e.to_string())?;
+    let saved = crate::workspace::save(&name, &yaml)?;
+    Ok(workspace_document(&name, &saved, yaml))
+}
+
+#[tauri::command]
+pub fn remove_task(name: String, task_id: String) -> Result<Value, String> {
+    let (mut workspace, _) = crate::workspace::load(&name)?;
+    workspace.tasks.retain(|task| task.id != task_id);
+    let yaml = serde_yaml::to_string(&workspace).map_err(|e| e.to_string())?;
+    let saved = crate::workspace::save(&name, &yaml)?;
+    Ok(workspace_document(&name, &saved, yaml))
+}
+
+#[tauri::command]
 pub fn export_markdown(name: String) -> Result<Vec<crate::docs::Document>, String> {
     crate::docs::export(&name)
 }
@@ -404,6 +428,35 @@ pub fn codex_abort(app: AppHandle, name: String) -> Result<(), String> {
     let registry = state.codex.lock().unwrap();
     crate::codex::abort(&registry, &name);
     Ok(())
+}
+
+#[tauri::command]
+pub fn list_favorites(name: String) -> Result<Vec<crate::favorites::Favorite>, String> {
+    crate::favorites::list(&name)
+}
+
+#[tauri::command]
+pub fn add_favorite(
+    name: String,
+    kind: String,
+    title: String,
+    url: Option<String>,
+    code: Option<String>,
+) -> Result<Vec<crate::favorites::Favorite>, String> {
+    crate::favorites::add(&name, &kind, &title, url.as_deref(), code.as_deref())
+}
+
+#[tauri::command]
+pub fn update_favorite(
+    name: String,
+    favorite: crate::favorites::Favorite,
+) -> Result<Vec<crate::favorites::Favorite>, String> {
+    crate::favorites::update(&name, favorite)
+}
+
+#[tauri::command]
+pub fn delete_favorite(name: String, id: String) -> Result<Vec<crate::favorites::Favorite>, String> {
+    crate::favorites::delete(&name, &id)
 }
 
 #[tauri::command]

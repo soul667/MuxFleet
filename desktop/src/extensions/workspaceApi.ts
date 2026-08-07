@@ -87,10 +87,7 @@ export const workspaceApi: WorkspaceApi = {
   },
 
   setActivePanel(panelId) {
-    const panel = panelId.replace(/^core\//, "");
-    if (panel === "tasks" || panel === "docs" || panel === "board" || panel === "chat") {
-      useMuxStore.getState().setActivePanel(panel);
-    }
+    useMuxStore.getState().setActivePanel(panelId);
   },
 
   onWorkspaceChanged(listener) {

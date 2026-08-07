@@ -2,9 +2,11 @@ import { useEffect, useRef } from "react";
 import { Crepe } from "@milkdown/crepe";
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { Ctx } from "@milkdown/kit/ctx";
+import type { AIPromptContext, AIProvider } from "@milkdown/crepe/feature/ai";
 import { Badge, Group, Tooltip } from "@mantine/core";
 import { IconDeviceFloppy } from "@tabler/icons-react";
 import { wikiSuggestFeature, type WikiDocOption } from "../lib/wikiSuggest";
+import { useMuxStore } from "../stores/serverStore";
 import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/frame.css";
 import "@milkdown/crepe/theme/frame-dark.css";
@@ -40,6 +42,64 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** OpenAI-compatible streaming provider for the Crepe AI feature. */
+function makeAiProvider(baseUrl: string, apiKey: string, model: string): AIProvider {
+  const endpoint = `${baseUrl.replace(/\/$/, "")}/chat/completions`;
+  return async function* aiProvider(context: AIPromptContext, signal: AbortSignal) {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model,
+        stream: true,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are an inline editor assistant. Complete or rewrite the text the user asks for. Output only the requested replacement content, no commentary.",
+          },
+          {
+            role: "user",
+            content: `Document context:\n${context.document.slice(-4000)}\n\nSelection:\n${context.selection}\n\nInstruction: ${context.instruction}`,
+          },
+        ],
+      }),
+    });
+    if (!response.ok || !response.body) {
+      throw new Error(`AI request failed: HTTP ${response.status}`);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (payload === "[DONE]") return;
+        try {
+          const json = JSON.parse(payload) as {
+            choices?: { delta?: { content?: string } }[];
+          };
+          const delta = json.choices?.[0]?.delta?.content;
+          if (delta) yield delta;
+        } catch {
+          // partial or non-JSON keep-alive
+        }
+      }
+    }
+  };
+}
+
 function CrepeEditor({
   content,
   documents,
@@ -53,8 +113,13 @@ function CrepeEditor({
   const contentRef = useRef(content);
   const docsRef = useRef(documents);
   const lastEmittedRef = useRef<string | null>(null);
+  const aiSettingsRef = useRef({ baseUrl: "", apiKey: "", model: "" });
+  const aiEnabledRef = useRef(false);
   contentRef.current = content;
   docsRef.current = documents;
+  const sync = useMuxStore((s) => s.sync);
+  aiSettingsRef.current = { baseUrl: sync.aiBaseUrl, apiKey: sync.aiApiKey, model: sync.aiModel };
+  aiEnabledRef.current = sync.aiEnabled && Boolean(sync.aiBaseUrl.trim() && sync.aiModel.trim());
 
   useEffect(() => {
     if (!rootRef.current) return;
@@ -68,13 +133,22 @@ function CrepeEditor({
         [Crepe.Feature.LinkTooltip]: true,
         [Crepe.Feature.Table]: true,
         [Crepe.Feature.Latex]: true,
-        [Crepe.Feature.AI]: false,
+        [Crepe.Feature.AI]: aiEnabledRef.current,
         [Crepe.Feature.Placeholder]: true,
       },
       featureConfigs: {
         [Crepe.Feature.Placeholder]: {
           text: "Write something… use [[ for wiki links, # for tags",
         },
+        [Crepe.Feature.AI]: aiEnabledRef.current
+          ? {
+              provider: makeAiProvider(
+                aiSettingsRef.current.baseUrl,
+                aiSettingsRef.current.apiKey,
+                aiSettingsRef.current.model,
+              ),
+            }
+          : undefined,
         [Crepe.Feature.BlockEdit]: {
           buildMenu: (builder) => {
             builder.addGroup("muxfleet", "MuxFleet").addItem("wiki", {

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { Badge, Box, Group, Text, Tooltip } from "@mantine/core";
-import { IconTerminal2, IconX } from "@tabler/icons-react";
+import { IconRefresh, IconTerminal2, IconX } from "@tabler/icons-react";
 import { useTerminalSession, type TerminalStatus } from "../lib/useTerminal";
 
 const STATUS_LABEL: Record<TerminalStatus, string> = {
@@ -28,7 +28,9 @@ export function TerminalEmbed({
   onClose?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { status } = useTerminalSession(containerRef, server, session, { ensureShell: true });
+  const { status, error, retry } = useTerminalSession(containerRef, server, session, {
+    ensureShell: true,
+  });
 
   return (
     <div className="terminal-embed">
@@ -45,24 +47,38 @@ export function TerminalEmbed({
             {STATUS_LABEL[status]}
           </Badge>
         </Group>
-        {onClose && (
-          <Tooltip label="Close terminal" withArrow>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close terminal">
-              <IconX size={13} />
-            </button>
-          </Tooltip>
-        )}
+        <Group gap={4} wrap="nowrap">
+          {status === "error" && (
+            <Tooltip label="Retry connection" withArrow>
+              <button type="button" className="icon-btn" onClick={retry} aria-label="Retry terminal">
+                <IconRefresh size={13} />
+              </button>
+            </Tooltip>
+          )}
+          {onClose && (
+            <Tooltip label="Close terminal" withArrow>
+              <button type="button" className="icon-btn" onClick={onClose} aria-label="Close terminal">
+                <IconX size={13} />
+              </button>
+            </Tooltip>
+          )}
+        </Group>
       </Group>
       <Box
         ref={containerRef}
         style={{
-          background: "#101216",
+          background: "#121212",
           height,
           overflow: "hidden",
           padding: 8,
           borderRadius: "0 0 8px 8px",
         }}
       />
+      {status === "error" && (
+        <Text size="xs" c="orange" px="sm" py={4} style={{ background: "rgba(180,120,40,0.12)" }}>
+          {error ?? "Terminal failed to open. Retry after the host connects (check Servers in the sidebar)."}
+        </Text>
+      )}
     </div>
   );
 }
