@@ -4,9 +4,8 @@
 // (docks inside notes / chat).
 
 import { useEffect, useRef, useState } from "react";
-import { Channel } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
-import { invoke } from "./ipc";
+import { createChannel, invoke } from "./ipc";
 
 type TerminalChunk = ArrayBuffer | Uint8Array | number[];
 
@@ -102,7 +101,7 @@ export function useTerminalSession(
     resizeObserver.observe(container);
     window.setTimeout(fitTerminal, 0);
 
-    const channel = new Channel<TerminalChunk>((chunk) => {
+    const channel = createChannel<TerminalChunk>((chunk) => {
       if (disposed) return;
       const bytes = toBytes(chunk);
       if (bytes.byteLength === 0) {

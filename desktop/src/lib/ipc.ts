@@ -4,13 +4,23 @@
 // screenshot tooling) the app can't reach the Rust core, so a small in-memory
 // mock serves the same command surface — enough to render and exercise the UI.
 
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 export function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (inTauri) return tauriInvoke<T>(command, args);
   return Promise.resolve(mockInvoke(command, args) as T);
+}
+
+/** Tauri Channel with a browser-preview fallback (never receives events). */
+export function createChannel<T>(onEvent: (value: T) => void): { onmessage?: (value: T) => void } {
+  if (inTauri) {
+    const channel = new Channel<T>();
+    channel.onmessage = onEvent;
+    return channel;
+  }
+  return { onmessage: onEvent };
 }
 
 interface MockDoc {
