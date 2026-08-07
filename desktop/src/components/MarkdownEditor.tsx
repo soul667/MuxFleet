@@ -3,6 +3,7 @@ import { Crepe } from "@milkdown/crepe";
 import { Badge, Group, Tooltip } from "@mantine/core";
 import { IconDeviceFloppy } from "@tabler/icons-react";
 import { wikiSuggestFeature, type WikiDocOption } from "../lib/wikiSuggest";
+import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/frame.css";
 import "@milkdown/crepe/theme/frame-dark.css";
 

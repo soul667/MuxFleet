@@ -32,7 +32,8 @@ import {
   IconTool,
   IconWorld,
 } from "@tabler/icons-react";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel } from "@tauri-apps/api/core";
+import { invoke } from "../lib/ipc";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ChatMessage, WorkspaceDocumentSummary } from "../stores/serverStore";
 import { useMuxStore } from "../stores/serverStore";

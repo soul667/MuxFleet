@@ -14,7 +14,8 @@ import {
   IconTerminal2,
   IconX,
 } from "@tabler/icons-react";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel } from "@tauri-apps/api/core";
+import { invoke } from "../lib/ipc";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Terminal } from "@xterm/xterm";
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Card, Group, Text } from "@mantine/core";
 import { IconShare } from "@tabler/icons-react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../lib/ipc";
 import { useMuxStore, type WorkspaceDocumentSummary } from "../stores/serverStore";
 
 interface GraphProps {
@@ -18,7 +18,7 @@ interface NodePos {
 
 export function GraphView({ workspace, documents }: GraphProps) {
   const [edges, setEdges] = useState<[string, string][]>([]);
-  const [size, setSize] = useState({ width: 560, height: 360 });
+  const [size] = useState({ width: 560, height: 360 });
   const loadDocument = useMuxStore((s) => s.loadDocument);
 
   useEffect(() => {
@@ -78,11 +78,8 @@ export function GraphView({ workspace, documents }: GraphProps) {
       </Group>
       <svg
         viewBox={`0 0 ${size.width} ${size.height}`}
-        style={{ width: "100%", height: "auto", minHeight: 260 }}
-        onMouseEnter={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          setSize({ width: Math.max(320, Math.round(rect.width)), height: Math.max(240, Math.round(rect.height)) });
-        }}
+        preserveAspectRatio="xMidYMid meet"
+        style={{ width: "100%", height: 320 }}
       >
         {edgeLines.map((edge) => (
           <line

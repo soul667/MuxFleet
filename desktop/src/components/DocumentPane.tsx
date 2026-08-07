@@ -27,7 +27,7 @@ import {
   IconTags,
   IconTrash,
 } from "@tabler/icons-react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../lib/ipc";
 import { useMuxStore, type WorkspaceDocumentSummary } from "../stores/serverStore";
 import { buildDocTree, type DocTreeNode } from "../lib/docTree";
 import { MarkdownEditor } from "./MarkdownEditor";
