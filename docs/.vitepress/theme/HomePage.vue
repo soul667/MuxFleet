@@ -1,5 +1,9 @@
 <script setup>
 import { ref, onMounted } from "vue";
+import { useData } from "vitepress";
+
+const { lang } = useData();
+const isEn = lang.value === "en-US";
 
 const installCode = `# 远程 Agent（每台服务器）
 uvx --from git+https://github.com/soul667/MuxFleet@v0.1.0 \\
@@ -56,26 +60,32 @@ const features = [
     <div class="relative mx-auto max-w-6xl px-6 pt-24 pb-16 sm:pt-28">
       <!-- hero -->
       <section class="text-center">
-        <div class="mb-8 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-sm text-slate-400 backdrop-blur">
-          <span class="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)] animate-pulse" />
-          MuxFleet v0.1 · open source
+        <div class="mb-8 flex items-center justify-center gap-3">
+          <div class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-sm text-slate-400 backdrop-blur">
+            <span class="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)] animate-pulse" />
+            MuxFleet v0.1 · open source
+          </div>
+          <a :href="isEn ? '/MuxFleet/en/' : '/MuxFleet/'" class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-slate-400 backdrop-blur transition-colors hover:bg-white/10">
+            {{ isEn ? "中文" : "English" }}
+          </a>
         </div>
 
         <h1 class="mx-auto mb-6 max-w-4xl text-5xl sm:text-7xl font-extrabold leading-tight tracking-tight bg-gradient-to-r from-slate-100 via-indigo-300 to-purple-300 bg-clip-text text-transparent">
-          让对话、终端与笔记<br />融为一体
+          {{ isEn ? "Conversations, terminals<br />and notes, as one" : "让对话、终端与笔记<br />融为一体" }}
         </h1>
 
         <p class="mx-auto mb-10 max-w-2xl text-base sm:text-lg leading-relaxed text-slate-400">
-          一个以 Workspace 为核心的桌面工作环境。笔记、AI 对话和远程终端任务
-          围绕同一个目标持续协作——重新打开即可恢复整个工作现场。
+          {{ isEn
+            ? "A Workspace-first desktop environment where notes, AI conversations and remote terminal tasks collaborate around one goal — reopen and the whole work session is back."
+            : "一个以 Workspace 为核心的桌面工作环境。笔记、AI 对话和远程终端任务围绕同一个目标持续协作——重新打开即可恢复整个工作现场。" }}
         </p>
 
         <div class="mb-16 flex flex-wrap items-center justify-center gap-4">
           <a
-            href="/workspaces/"
+            :href="isEn ? '/MuxFleet/en/guide/' : '/MuxFleet/guide/'"
             class="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 px-7 py-3 text-base font-semibold text-white shadow-[0_8px_30px_rgba(99,102,241,0.35)] transition-all hover:-translate-y-0.5 hover:shadow-[0_14px_40px_rgba(99,102,241,0.5)]"
           >
-            快速开始
+            {{ isEn ? "Get Started" : "使用教程" }}
             <span class="transition-transform group-hover:translate-x-0.5">→</span>
           </a>
           <a

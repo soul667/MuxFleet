@@ -74,12 +74,28 @@ function sidebar() {
 export default defineConfig({
   title: "MuxFleet",
   description: "让对话、终端与笔记融为一体——以 Workspace 为核心的桌面工作环境",
+  // GitHub Pages serves the site under /MuxFleet/ — assets must be relative
+  // to that sub-path or every resource 404s and the page renders blank.
+  base: "/MuxFleet/",
   vite: {
     plugins: [tailwindcss()],
+  },
+  locales: {
+    root: {
+      label: "简体中文",
+      lang: "zh-CN",
+      link: "/",
+    },
+    en: {
+      label: "English",
+      lang: "en-US",
+      link: "/en/",
+    },
   },
   themeConfig: {
     nav: [
       { text: "主页", link: "/" },
+      { text: "使用教程", link: "/guide/" },
       { text: "Workspaces", link: "/workspaces/" },
     ],
     sidebar: sidebar(),
