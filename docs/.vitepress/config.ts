@@ -1,4 +1,5 @@
 import { defineConfig } from "vitepress";
+import tailwindcss from "@tailwindcss/vite";
 import { readdirSync, statSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,6 +74,9 @@ function sidebar() {
 export default defineConfig({
   title: "MuxFleet",
   description: "让对话、终端与笔记融为一体——以 Workspace 为核心的桌面工作环境",
+  vite: {
+    plugins: [tailwindcss()],
+  },
   themeConfig: {
     nav: [
       { text: "主页", link: "/" },
