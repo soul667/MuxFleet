@@ -218,6 +218,20 @@ pub async fn open_terminal(
     })
 }
 
+/// Ensure a plain shell session exists on the host (created via the agent),
+/// so embeds can attach a terminal without a workspace task.
+#[tauri::command]
+pub async fn ensure_shell(app: AppHandle, server: String, session: String) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let registry = state.agents.lock().unwrap();
+    registry.call(
+        &server,
+        "ensure_task",
+        json!({"session": session, "cwd": "~", "command": "bash"}),
+    )?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn terminal_write(app: AppHandle, id: u64, data: Vec<u8>) -> Result<(), String> {
     let state = app.state::<AppState>();

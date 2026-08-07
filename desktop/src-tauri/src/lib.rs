@@ -57,6 +57,7 @@ pub fn run() {
             commands::stop_task,
             commands::restart_task,
             commands::open_terminal,
+            commands::ensure_shell,
             commands::terminal_write,
             commands::terminal_resize,
             commands::terminal_close,

@@ -489,6 +489,20 @@ html[data-mantine-color-scheme="light"] .task-dot-disconnected {
   overflow: hidden;
 }
 
+.chat-root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+}
+
+.chat-header {
+  flex: 0 0 auto;
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
 .chat-thread {
   display: flex;
   flex: 1;
@@ -497,6 +511,77 @@ html[data-mantine-color-scheme="light"] .task-dot-disconnected {
   max-width: 880px;
   width: 100%;
   margin: 0 auto;
+}
+
+.chat-composer-row {
+  flex: 0 0 auto;
+  padding: 8px 12px 6px;
+}
+
+.chat-composer-row .chat-composer {
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+/* --- Terminal embed dock --- */
+
+.terminal-embed {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #101216;
+}
+
+.terminal-embed-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* Gradient ring while the agent is working */
+@property --mux-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.chat-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.chat-composer:focus-within {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.chat-composer-active {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(rgba(16, 19, 25, 0.96), rgba(16, 19, 25, 0.96)) padding-box,
+    conic-gradient(
+        from var(--mux-angle),
+        #6d5df6,
+        #2e7cf6,
+        #22d3ee,
+        #a855f7,
+        #6d5df6
+      )
+      border-box;
+  animation: mux-angle-spin 3s linear infinite;
+}
+
+@keyframes mux-angle-spin {
+  to {
+    --mux-angle: 360deg;
+  }
 }
 
 .chat-viewport {
@@ -743,6 +828,32 @@ html[data-mantine-color-scheme="light"] .task-dot-disconnected {
 .tool-output {
   background: rgba(10, 13, 18, 0.5);
   color: #c6cedb;
+}
+
+.tool-json {
+  padding: 6px 8px;
+  border-radius: 6px;
+  max-height: 420px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tool-json .w-rjv {
+  padding: 0 !important;
+}
+
+.tool-diff {
+  padding: 2px;
+  border-radius: 6px;
+  overflow: hidden;
+  max-height: 420px;
+  overflow-y: auto;
+  font-size: 11.5px;
+}
+
+.tool-diff table {
+  width: 100%;
 }
 
 .tool-status-dot {

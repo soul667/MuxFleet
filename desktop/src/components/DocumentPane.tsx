@@ -21,10 +21,10 @@ import {
   IconFolder,
   IconFolderOpen,
   IconHome,
-  IconLink,
   IconPencil,
   IconSearch,
   IconTags,
+  IconTerminal2,
   IconTrash,
 } from "@tabler/icons-react";
 import { invoke } from "../lib/ipc";
@@ -33,8 +33,7 @@ import { buildDocTree, type DocTreeNode } from "../lib/docTree";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { GraphView } from "./GraphView";
 import { TaskList } from "./TaskList";
-
-const WIKILINK_RE = /\[\[([^|\]]+)(?:\|([^\]]+))?\]\]/g;
+import { TerminalEmbed } from "./TerminalEmbed";
 
 function TreeList({
   nodes,
@@ -94,144 +93,6 @@ function TreeList({
         ),
       )}
     </Stack>
-  );
-}
-
-interface WikiLink {
-  target: string;
-  alias?: string;
-  resolved?: WorkspaceDocumentSummary;
-}
-
-function extractOutlinks(content: string, documents: WorkspaceDocumentSummary[]): WikiLink[] {
-  const links: WikiLink[] = [];
-  for (const match of content.matchAll(WIKILINK_RE)) {
-    const target = match[1].trim();
-    const alias = match[2]?.trim();
-    if (!target) continue;
-    const resolved =
-      documents.find((document) => document.path === target || document.path.endsWith(`/${target}`)) ??
-      documents.find((document) => document.title === target);
-    links.push({ target, alias, resolved });
-  }
-  return links;
-}
-
-function LinksPanel({
-  workspace,
-  path,
-  content,
-}: {
-  workspace: string;
-  path: string;
-  content: string;
-}) {
-  const documents = useMuxStore((s) => s.documents);
-  const loadDocument = useMuxStore((s) => s.loadDocument);
-  const [backlinks, setBacklinks] = useState<WorkspaceDocumentSummary[]>([]);
-  const [showBack, setShowBack] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      invoke<WorkspaceDocumentSummary[]>("document_backlinks", { name: workspace, path })
-        .then((links) => {
-          if (!cancelled) setBacklinks(links ?? []);
-        })
-        .catch(() => undefined);
-    }, 500);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [workspace, path, content]);
-
-  const outlinks = useMemo(() => extractOutlinks(content, documents), [content, documents]);
-  const total = outlinks.length + backlinks.length;
-
-  return (
-    <Card withBorder radius="md" padding="sm">
-      <Group justify="space-between" mb={4}>
-        <Group gap={6}>
-          <IconLink size={14} />
-          <Text size="sm" fw={700}>
-            Links
-          </Text>
-          <Badge size="xs" variant="light">
-            {total}
-          </Badge>
-        </Group>
-        <Button
-          size="xs"
-          variant="subtle"
-          onClick={() => setShowBack((value) => !value)}
-          disabled={backlinks.length === 0}
-        >
-          Backlinks ({backlinks.length})
-        </Button>
-      </Group>
-
-      {outlinks.length > 0 && (
-        <Stack gap={2}>
-          <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-            Outlinks
-          </Text>
-          {outlinks.map((link, index) =>
-            link.resolved ? (
-              <Group
-                key={index}
-                gap={6}
-                className="doc-tree-row"
-                wrap="nowrap"
-                onClick={() => void loadDocument(link.resolved!.path)}
-              >
-                <IconFileText size={13} />
-                <Text size="xs" truncate>
-                  {link.alias ?? link.resolved.title}
-                </Text>
-                <Text size="xs" c="dimmed" truncate>
-                  {link.resolved.path}
-                </Text>
-              </Group>
-            ) : (
-              <Text key={index} size="xs" c="dimmed">
-                [[{link.alias ?? link.target}]] (unresolved)
-              </Text>
-            ),
-          )}
-        </Stack>
-      )}
-
-      <Collapse expanded={showBack}>
-        <Stack gap={2} mt="xs">
-          <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-            Backlinks
-          </Text>
-          {backlinks.length === 0 && (
-            <Text size="xs" c="dimmed">
-              No document references this note.
-            </Text>
-          )}
-          {backlinks.map((document) => (
-            <Group
-              key={document.path}
-              gap={6}
-              className="doc-tree-row"
-              wrap="nowrap"
-              onClick={() => void loadDocument(document.path)}
-            >
-              <IconFileText size={13} />
-              <Text size="xs" truncate>
-                {document.title}
-              </Text>
-              <Text size="xs" c="dimmed" truncate>
-                {document.path}
-              </Text>
-            </Group>
-          ))}
-        </Stack>
-      </Collapse>
-    </Card>
   );
 }
 
@@ -414,6 +275,7 @@ export function DocumentPane() {
   const [renamePath, setRenamePath] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -640,6 +502,14 @@ export function DocumentPane() {
               </Tooltip>
               <Button
                 size="xs"
+                variant={terminalOpen ? "filled" : "light"}
+                leftSection={<IconTerminal2 size={13} />}
+                onClick={() => setTerminalOpen((value) => !value)}
+              >
+                Terminal
+              </Button>
+              <Button
+                size="xs"
                 variant="subtle"
                 color="red"
                 leftSection={<IconTrash size={13} />}
@@ -672,11 +542,13 @@ export function DocumentPane() {
             onSave={() => void saveDocument().catch(() => undefined)}
           />
 
-          {activeWorkspaceName && currentPath && (
-            <LinksPanel
-              workspace={activeWorkspaceName}
-              path={currentPath}
-              content={documentContent}
+          {terminalOpen && activeWorkspaceName && (
+            <TerminalEmbed
+              server="local"
+              session={`muxfleet__${activeWorkspaceName}__shell`}
+              title="Shell"
+              height={200}
+              onClose={() => setTerminalOpen(false)}
             />
           )}
       </div>

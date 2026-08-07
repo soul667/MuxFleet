@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JsonView from "@uiw/react-json-view";
 import { darkTheme } from "@uiw/react-json-view/dark";
-import DiffViewer from "react-diff-viewer-continued";
+import { lightTheme } from "@uiw/react-json-view/light";
+import DiffViewer, { DiffMethod } from "react-diff-viewer-continued";
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
@@ -11,7 +12,6 @@ import {
   type ToolCallMessagePart,
 } from "@assistant-ui/react";
 import {
-  Card,
   Group,
   Select,
   Stack,
@@ -263,6 +263,99 @@ function toolTitle(toolName: string, argsText: string): string {
   return line === "{" || line === "" ? toolName : line;
 }
 
+const DIFF_RE = /^(diff --git|--- |\+\+\+ |@@ )/m;
+
+function useColorScheme() {
+  const [isDark, setIsDark] = useState(() => {
+    if (typeof document === "undefined") return true;
+    return document.documentElement.dataset.mantineColorScheme !== "light";
+  });
+  useEffect(() => {
+    const observer = new MutationObserver(() => {
+      const dark = document.documentElement.dataset.mantineColorScheme !== "light";
+      setIsDark(dark);
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mantine-color-scheme"] });
+    return () => observer.disconnect();
+  }, []);
+  return isDark;
+}
+
+function JsonTree({ value }: { value: unknown }) {
+  const isDark = useColorScheme();
+  if (value === null || typeof value !== "object") return null;
+  return (
+    <div className="tool-json">
+      <JsonView
+        value={value as object}
+        style={isDark ? darkTheme : lightTheme}
+        collapsed={2}
+        displayDataTypes={false}
+        displayObjectSize={false}
+        enableClipboard
+        shortenTextAfterLength={0}
+        indentWidth={10}
+      />
+    </div>
+  );
+}
+
+function tryParseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function looksLikeDiff(text: string): boolean {
+  return DIFF_RE.test(text);
+}
+
+function splitDiff(text: string): { oldValue: string; newValue: string } {
+  const oldLines: string[] = [];
+  const newLines: string[] = [];
+  for (const line of text.split("\n")) {
+    if (line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("diff --git")) continue;
+    if (line.startsWith("-") && !line.startsWith("---")) oldLines.push(line);
+    else if (line.startsWith("+") && !line.startsWith("+++")) newLines.push(line);
+  }
+  return { oldValue: oldLines.join("\n"), newValue: newLines.join("\n") };
+}
+
+function ToolInput({ text }: { text: string }) {
+  const parsed = tryParseJson(text);
+  const tree = <JsonTree value={parsed} />;
+  if (parsed !== null && typeof parsed === "object") return <div className="tool-input">{tree}</div>;
+  return <pre className="tool-input">{text}</pre>;
+}
+
+function ToolOutput({ toolName, text }: { toolName: string; text: string }) {
+  const trimmed = text.trim();
+  if (trimmed && (toolName === "edit" || toolName === "apply_patch") && looksLikeDiff(trimmed)) {
+    const { oldValue, newValue } = splitDiff(trimmed);
+    if (oldValue || newValue) {
+      return (
+        <div className="tool-output tool-diff">
+          <DiffViewer
+            oldValue={oldValue}
+            newValue={newValue}
+            splitView={false}
+            useDarkTheme
+            hideLineNumbers
+            compareMethod={DiffMethod.WORDS}
+          />
+        </div>
+      );
+    }
+  }
+  const parsed = tryParseJson(trimmed);
+  if (parsed !== null && typeof parsed === "object") {
+    return <div className="tool-output">{<JsonTree value={parsed} />}</div>;
+  }
+  return <pre className="tool-output">{text}</pre>;
+}
+
 function ToolCard({ part }: { part: ToolCallMessagePart }) {
   const [open, setOpen] = useState(false);
   const running = part.result === undefined;
@@ -286,8 +379,8 @@ function ToolCard({ part }: { part: ToolCallMessagePart }) {
       </button>
       {open && (
         <div className="tool-card-body">
-          {part.argsText && <pre className="tool-input">{part.argsText}</pre>}
-          {resultText && <pre className="tool-output">{resultText}</pre>}
+          {part.argsText && <ToolInput text={part.argsText} />}
+          {resultText && <ToolOutput toolName={part.toolName} text={resultText} />}
         </div>
       )}
     </div>
@@ -804,14 +897,8 @@ export function ChatPane({ name }: ChatPaneProps) {
   const activeSession = sessions.find((session) => session.id === sessionId);
 
   return (
-    <Card
-      className="glass-card chat-pane"
-      withBorder
-      padding="xs"
-      radius="md"
-      style={{ height: "100%", display: "flex", flexDirection: "column" }}
-    >
-      <Group justify="space-between" mb="xs" wrap="wrap" gap="xs">
+    <div className="chat-pane chat-root">
+      <Group className="chat-header" justify="space-between" wrap="wrap" gap="xs">
         <Group gap="xs" wrap="nowrap">
           <IconMessage size={16} />
           <Text size="sm" fw={700} truncate>
@@ -885,8 +972,9 @@ export function ChatPane({ name }: ChatPaneProps) {
               {({ message }) => <MessageView key={message.id} message={message} />}
             </ThreadPrimitive.Messages>
           </ThreadPrimitive.Viewport>
-
-          <div className="chat-composer" style={{ position: "relative" }}>
+        </div>
+        <div className="chat-composer-row">
+          <div className={`chat-composer${sending ? " chat-composer-active" : ""}`} style={{ position: "relative" }}>
             {mentionOpen && (
               <Stack className="mention-popover" gap={1}>
                 {mentioned.length === 0 && (
@@ -948,13 +1036,13 @@ export function ChatPane({ name }: ChatPaneProps) {
           {error}
         </Text>
       )}
-      <Text size="xs" c="dimmed" px="xs">
+      <Text size="xs" c="dimmed" px="sm" pb={6}>
         {provider === "opencode"
           ? `opencode session ${activeSession?.title ?? sessionId ?? "—"} · ${modelId || "default model"} · streaming via /global/event`
           : provider === "codex"
             ? `codex exec --json · ${modelId || "default model"} · streamed live`
             : "local JSONL session"}
       </Text>
-    </Card>
+    </div>
   );
 }

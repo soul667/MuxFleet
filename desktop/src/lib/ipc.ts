@@ -43,7 +43,86 @@ const MOCK: Record<string, Record<string, MockDoc>> = {
   },
 };
 
-const MOCK_CHAT: Record<string, unknown[]> = {};
+const MOCK_CHAT: Record<string, unknown[]> = {
+  "opencode-chat": [
+    {
+      role: "user",
+      content: "帮我在 index.md 里加上部署说明，并搜索一下文档里有没有相关内容",
+      meta: null,
+      created_at: "1754300000",
+    },
+    {
+      role: "tool",
+      content: "",
+      meta: "reasoning",
+      reasoning: true,
+      created_at: "1754300001",
+    },
+    {
+      role: "tool",
+      content: "Found 2 matches in 2 files",
+      meta: "grep",
+      tool: {
+        name: "grep",
+        input: { query: "deploy", paths: ["index.md", "guide/setup.md"] },
+        output: { matches: 2 },
+        status: "completed",
+      },
+      created_at: "1754300002",
+    },
+    {
+      role: "tool",
+      content: "Found 2 matches:\n- index.md:7: ## Deploy\n- guide/setup.md:12: deploy via `uv sync`",
+      meta: "grep",
+      tool: {
+        name: "grep",
+        input: { query: "deploy", paths: ["index.md"] },
+        output: "Found 2 matches",
+        status: "completed",
+      },
+      created_at: "1754300003",
+    },
+    {
+      role: "tool",
+      content:
+        "--- a/index.md\n+++ b/index.md\n@@ -1,6 +1,9 @@\n # R2S2R\n \n ## Setup\n \n ```bash\n-uv sync\n+uv sync\n+uv run deploy\n ```\n+## Deploy\n+\n+部署使用 `uv run deploy`。",
+      meta: "edit",
+      tool: {
+        name: "edit",
+        input: {
+          file_path: "index.md",
+          old_string: "## Setup\n\n```bash\nuv sync\n```",
+          new_string: "## Setup\n\n```bash\nuv sync\n```\n\n## Deploy\n\n```bash\nuv run deploy\n```",
+        },
+        output:
+          "--- a/index.md\n+++ b/index.md\n@@ -1,5 +1,8 @@\n # R2S2R\n \n ## Setup\n \n ```bash\n uv sync\n ```\n+## Deploy\n+\n+```bash\n+uv run deploy\n+```",
+        status: "completed",
+      },
+      created_at: "1754300004",
+    },
+    {
+      role: "tool",
+      content:
+        '{"command":"ls -la src/components && cat package.json | head -30","timeout":30000}',
+      meta: "bash",
+      tool: {
+        name: "bash",
+        input: { command: "ls -la src/components && cat package.json | head -30", timeout: 30000 },
+        output:
+          "total 64\ndrwxr-xr-x  8 luobai  staff  256 Aug  7 12:48 .\ndrwxr-xr-x  4 luobai  staff  128 Aug  7 12:45 ..\n-rw-r--r--  1 luobai  staff   2849 Aug  5 21:24 app-icon.png\n",
+        status: "completed",
+      },
+      created_at: "1754300005",
+    },
+    {
+      role: "assistant",
+      content:
+        "已在 index.md 里补充了 Deploy 章节，并确认文档里已有相关说明。",
+      meta: null,
+      created_at: "1754300006",
+    },
+  ],
+};
 
 function mockTitle(path: string, content: string): string {
   const heading = content
