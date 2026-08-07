@@ -315,33 +315,27 @@ export function DocumentPane() {
                 {documents.length} files
               </Badge>
             </Group>
-            <Group gap={4} wrap="nowrap">
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconFilePlus size={13} />}
-                onClick={() => setNewDocOpen(true)}
-              >
-                New document
-              </Button>
-              <Tooltip label="Quick switcher (⌘P)">
-                <Button
-                  size="xs"
-                  variant="subtle"
-                  leftSection={<IconSearch size={13} />}
-                  onClick={() => setSwitcherOpen(true)}
-                >
-                  Go to
-                </Button>
+            <Group gap={2} wrap="nowrap">
+              <Tooltip label="New document" withArrow>
+                <button type="button" className="icon-btn" onClick={() => setNewDocOpen(true)} aria-label="New document">
+                  <IconFilePlus size={14} />
+                </button>
               </Tooltip>
-              <Button
-                size="xs"
-                variant="subtle"
-                leftSection={showArchived ? <IconArchiveOff size={13} /> : <IconArchive size={13} />}
-                onClick={() => setShowArchived((value) => !value)}
-              >
-                Archived ({archived.length})
-              </Button>
+              <Tooltip label="Quick switcher (⌘P)" withArrow>
+                <button type="button" className="icon-btn" onClick={() => setSwitcherOpen(true)} aria-label="Quick switcher">
+                  <IconSearch size={14} />
+                </button>
+              </Tooltip>
+              <Tooltip label={`Archived (${archived.length})`} withArrow>
+                <button
+                  type="button"
+                  className={`icon-btn${showArchived ? " icon-btn-active" : ""}`}
+                  onClick={() => setShowArchived((value) => !value)}
+                  aria-label="Archived"
+                >
+                  {showArchived ? <IconArchiveOff size={14} /> : <IconArchive size={14} />}
+                </button>
+              </Tooltip>
             </Group>
           </Group>
 

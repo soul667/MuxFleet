@@ -76,6 +76,8 @@ export interface ChatMessage {
   reasoning?: boolean;
 }
 
+export type SidebarView = "explorer" | "favorites" | "plugins";
+
 export interface SyncSettings {
   syncToken: string;
   syncEnabled: boolean;
@@ -85,6 +87,10 @@ export interface SyncSettings {
   aiBaseUrl: string;
   aiApiKey: string;
   aiModel: string;
+  /** Tasks layout: list1 / list2 / list3 / board. */
+  taskView: string;
+  /** Panel ids visible in the workspace toolbar; empty = all. */
+  enabledPanels: string[];
 }
 
 export interface Favorite {
@@ -120,11 +126,15 @@ interface MuxState {
   applying: boolean;
   sync: SyncSettings;
   settingsOpen: boolean;
-  settingsTab: "sync" | "workspace" | "ai";
+  settingsTab: "sync" | "workspace" | "ai" | "panels";
+  sidebarView: SidebarView;
+  sidebarCollapsed: boolean;
   error: string | null;
   initialize: () => Promise<void>;
   openSettings: (tab?: "sync" | "workspace" | "ai") => void;
   closeSettings: () => void;
+  setSidebarView: (view: SidebarView) => void;
+  toggleSidebar: () => void;
   loadWorkspace: (name: string) => Promise<void>;
   loadDocuments: (name: string) => Promise<void>;
   loadDocument: (path: string) => Promise<void>;
@@ -199,13 +209,19 @@ export const useMuxStore = create<MuxState>((set, get) => ({
     aiBaseUrl: "",
     aiApiKey: "",
     aiModel: "",
+    taskView: "list1",
+    enabledPanels: [],
   },
   settingsOpen: false,
   settingsTab: "sync",
+  sidebarView: "explorer",
+  sidebarCollapsed: false,
   error: null,
 
   openSettings: (tab = "sync") => set({ settingsOpen: true, settingsTab: tab }),
   closeSettings: () => set({ settingsOpen: false }),
+  setSidebarView: (sidebarView) => set({ sidebarView }),
+  toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
 
   initialize: async () => {
     set({ error: null });

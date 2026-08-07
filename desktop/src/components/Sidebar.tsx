@@ -14,14 +14,23 @@ import {
   IconArchive,
   IconChevronDown,
   IconChevronRight,
+  IconCopy,
+  IconExternalLink,
   IconFileCode,
   IconFileText,
   IconFolder,
   IconFolderOpen,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
+  IconPuzzle,
   IconServer,
+  IconStar,
   IconTerminal2,
   IconTrash,
+  IconTree,
 } from "@tabler/icons-react";
+import type { SidebarView } from "../stores/serverStore";
+import { extensionManager } from "../extensions";
 import { useMuxStore } from "../stores/serverStore";
 import { buildDocTree, type DocTreeNode } from "../lib/docTree";
 
@@ -125,7 +134,7 @@ function DocTree({
   );
 }
 
-export function Sidebar({ servers }: { servers: string[] }) {
+function ExplorerView({ servers }: { servers: string[] }) {
   const workspaces = useMuxStore((s) => s.workspaces);
   const activeWorkspaceName = useMuxStore((s) => s.activeWorkspaceName);
   const workspace = useMuxStore((s) => s.workspace);
@@ -256,5 +265,129 @@ export function Sidebar({ servers }: { servers: string[] }) {
         </Group>
       </Stack>
     </ScrollArea>
+  );
+}
+
+const ACTIVITY_ITEMS: { view: SidebarView; icon: typeof IconTree; label: string }[] = [
+  { view: "explorer", icon: IconTree, label: "Explorer" },
+  { view: "favorites", icon: IconStar, label: "Favorites" },
+  { view: "plugins", icon: IconPuzzle, label: "Extensions" },
+];
+
+function FavoritesView() {
+  const favorites = useMuxStore((s) => s.favorites);
+  if (favorites.length === 0) {
+    return (
+      <Text size="xs" c="dimmed" p="sm">
+        No favorites yet — add them in the Favorites panel.
+      </Text>
+    );
+  }
+  return (
+    <Stack gap={2} p="xs">
+      {favorites.map((favorite) => (
+        <Group key={favorite.id} gap={6} className="tree-task" wrap="nowrap">
+          <IconStar size={13} />
+          <Text size="xs" truncate style={{ flex: 1 }}>
+            {favorite.title}
+          </Text>
+          {favorite.url && (
+            <Tooltip label="Open" withArrow>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => window.open(favorite.url!, "_blank", "noopener")}
+                aria-label={`Open ${favorite.title}`}
+              >
+                <IconExternalLink size={12} />
+              </button>
+            </Tooltip>
+          )}
+          {favorite.code && (
+            <Tooltip label="Copy" withArrow>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => void navigator.clipboard.writeText(favorite.code!).catch(() => undefined)}
+                aria-label={`Copy ${favorite.title}`}
+              >
+                <IconCopy size={12} />
+              </button>
+            </Tooltip>
+          )}
+        </Group>
+      ))}
+    </Stack>
+  );
+}
+
+function PluginsView() {
+  const packages = extensionManager.listPackages();
+  return (
+    <Stack gap={2} p="xs">
+      <Text size="xs" c="dimmed" tt="uppercase" fw={700} mb={4}>
+        Extensions
+      </Text>
+      {packages.length === 0 && (
+        <Text size="xs" c="dimmed">
+          No extensions registered.
+        </Text>
+      )}
+      {packages.map((pkg) => (
+        <Group key={pkg.manifest.id} gap={6} className="tree-task" wrap="nowrap">
+          <IconPuzzle size={13} />
+          <Text size="xs" truncate>
+            {pkg.manifest.name}
+          </Text>
+          <Text size="xs" c="dimmed" truncate>
+            {pkg.manifest.version}
+          </Text>
+        </Group>
+      ))}
+    </Stack>
+  );
+}
+
+export function Sidebar({ servers }: { servers: string[] }) {
+  const sidebarView = useMuxStore((s) => s.sidebarView);
+  const sidebarCollapsed = useMuxStore((s) => s.sidebarCollapsed);
+  const setSidebarView = useMuxStore((s) => s.setSidebarView);
+  const toggleSidebar = useMuxStore((s) => s.toggleSidebar);
+
+  return (
+    <Group gap={0} wrap="nowrap" style={{ height: "100%" }}>
+      <Stack className="activity-bar" gap={2} p={4} align="center">
+        {ACTIVITY_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = sidebarView === item.view;
+          return (
+            <Tooltip key={item.view} label={item.label} position="right" withArrow>
+              <button
+                type="button"
+                className={`activity-icon${active ? " activity-icon-active" : ""}`}
+                onClick={() => setSidebarView(item.view)}
+                aria-label={item.label}
+              >
+                <Icon size={17} />
+              </button>
+            </Tooltip>
+          );
+        })}
+        <div style={{ flex: 1 }} />
+        <Tooltip label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} position="right" withArrow>
+          <button type="button" className="activity-icon" onClick={toggleSidebar} aria-label="Toggle sidebar">
+            {sidebarCollapsed ? <IconLayoutSidebarLeftExpand size={17} /> : <IconLayoutSidebarLeftCollapse size={17} />}
+          </button>
+        </Tooltip>
+      </Stack>
+
+      {!sidebarCollapsed && (
+        <ScrollArea style={{ flex: 1, minWidth: 0 }}>
+          {sidebarView === "explorer" && <ExplorerView servers={servers} />}
+          {sidebarView === "favorites" && <FavoritesView />}
+          {sidebarView === "plugins" && <PluginsView />}
+        </ScrollArea>
+      )}
+    </Group>
   );
 }

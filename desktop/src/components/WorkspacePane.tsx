@@ -11,15 +11,18 @@ import { IconSettings, IconTerminal2 } from "@tabler/icons-react";
 import { useMuxStore } from "../stores/serverStore";
 import { usePanelsFor } from "../extensions";
 import { CommandPalette } from "./CommandPalette";
+import { BoardView } from "./BoardView";
+import { TaskList } from "./TaskList";
 
 export function WorkspacePane() {
   const workspace = useMuxStore((s) => s.workspace);
   const workspaceDirty = useMuxStore((s) => s.workspaceDirty);
   const activePanel = useMuxStore((s) => s.activePanel);
   const setActivePanel = useMuxStore((s) => s.setActivePanel);
+  const taskView = useMuxStore((s) => s.sync.taskView);
   const openSettings = useMuxStore((s) => s.openSettings);
 
-  const panels = usePanelsFor(workspace?.type ?? "");
+  const panels = usePanelsFor();
 
   if (!workspace) {
     return (
@@ -33,11 +36,10 @@ export function WorkspacePane() {
   }
 
   // Fall back to the first available panel when the stored id no longer
-  // matches (e.g. workspace type changed or panel disabled).
+  // matches (e.g. panel disabled in settings).
   const active =
     panels.find((panel) => panel.id === activePanel)?.id ?? panels[0]?.id ?? "";
   const ActiveComponent = panels.find((panel) => panel.id === active)?.component;
-  const isChat = workspace.type === "chat";
 
   return (
     <Stack gap={0} className="ws-root" style={{ flex: 1, minHeight: 0 }}>
@@ -47,7 +49,7 @@ export function WorkspacePane() {
             {workspace.name}
           </Text>
           <Badge size="xs" variant="light">
-            {isChat ? "chat" : `${workspace.tasks.length} tasks`}
+            {workspace.tasks.length} tasks
           </Badge>
           {workspaceDirty && (
             <Badge size="xs" variant="light">
@@ -74,7 +76,16 @@ export function WorkspacePane() {
       </Group>
 
       <div className="ws-content">
-        {ActiveComponent ? (
+        {active === "core/tasks" ? (
+          taskView === "board" ? (
+            <BoardView key={workspace.name} />
+          ) : (
+            <TaskList
+              key={workspace.name}
+              columns={taskView === "list3" ? 3 : taskView === "list2" ? 2 : 1}
+            />
+          )
+        ) : ActiveComponent ? (
           <ActiveComponent key={workspace.name} workspaceName={workspace.name} />
         ) : (
           <Stack className="empty-state" align="center" justify="center" style={{ height: "100%" }}>

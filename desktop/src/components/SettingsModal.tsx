@@ -4,6 +4,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Divider,
   Group,
   Modal,
@@ -23,14 +24,16 @@ import {
   IconCloudDownload,
   IconCloudOff,
   IconCloudUpload,
+  IconLayoutDashboard,
   IconPlugConnected,
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
 import { useMuxStore } from "../stores/serverStore";
+import { extensionManager } from "../extensions";
 import { SYNC_URL } from "../lib/sync";
 
-export type SettingsTab = "sync" | "workspace" | "ai";
+export type SettingsTab = "sync" | "workspace" | "ai" | "panels";
 
 interface SettingsModalProps {
   opened: boolean;
@@ -90,6 +93,22 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
       ? { color: "green", icon: <IconCheck size={13} />, label: `Synced ${new Date(sync.lastSyncAt).toLocaleString()}` }
       : { color: "gray", icon: <IconCloudOff size={13} />, label: "Never synced" };
 
+  const enabledPanels = () =>
+    sync.enabledPanels.length === 0
+      ? extensionManager.listPanels().map((panel) => panel.id)
+      : sync.enabledPanels;
+
+  const savePanels = async (panelId: string, checked: boolean) => {
+    const current = enabledPanels();
+    const next = checked
+      ? [...current, panelId]
+      : current.filter((id) => id !== panelId);
+    // Empty selection means "all panels" in the store/extension layer.
+    const allIds = extensionManager.listPanels().map((panel) => panel.id);
+    const hasAll = allIds.length > 0 && allIds.every((id) => next.includes(id));
+    await saveSyncSettings({ enabledPanels: hasAll ? [] : next });
+  };
+
   return (
     <Modal opened={opened} onClose={onClose} title="Settings" size="lg" radius="md" centered>
       <SegmentedControl
@@ -102,6 +121,7 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
           { label: "Cloud sync", value: "sync" },
           { label: "Workspace board", value: "workspace" },
           { label: "AI", value: "ai" },
+          { label: "Panels", value: "panels" },
         ]}
       />
 
@@ -252,6 +272,26 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
                   </Button>
                 </Group>
               </Group>
+              <Card withBorder radius="md" padding="sm" mb="xs">
+                <Text size="sm" fw={600} mb={4}>
+                  Tasks layout
+                </Text>
+                <SegmentedControl
+                  fullWidth
+                  size="xs"
+                  value={sync.taskView}
+                  onChange={(value) => void run(() => saveSyncSettings({ taskView: value }))}
+                  data={[
+                    { label: "Single", value: "list1" },
+                    { label: "Two columns", value: "list2" },
+                    { label: "Three columns", value: "list3" },
+                    { label: "Board", value: "board" },
+                  ]}
+                />
+                <Text size="xs" c="dimmed" mt={4}>
+                  Board view lets you drag tasks between host columns to regroup.
+                </Text>
+              </Card>
               <Textarea
                 className="yaml-editor"
                 value={workspaceYaml}
@@ -333,6 +373,50 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
               onChange={(event) => void run(() => saveSyncSettings({ aiModel: event.currentTarget.value }))}
               size="xs"
             />
+          </Card>
+        </Stack>
+      )}
+
+      {tab === "panels" && (
+        <Stack gap="md">
+          <Card withBorder radius="md" padding="sm">
+            <Group justify="space-between" mb={4}>
+              <Group gap="xs">
+                <IconLayoutDashboard size={16} />
+                <Text size="sm" fw={600}>
+                  Workspace panels
+                </Text>
+              </Group>
+              <Badge size="sm" variant="light">
+                {enabledPanels().length} enabled
+              </Badge>
+            </Group>
+            <Text size="xs" c="dimmed" mb="sm">
+              Every workspace shows the same panels. Uncheck any panel to hide it
+              from the toolbar everywhere; an empty selection restores all panels.
+            </Text>
+            <Stack gap={6}>
+              {extensionManager.listPanels().map((panel) => {
+                const checked = !sync.enabledPanels.length || sync.enabledPanels.includes(panel.id);
+                return (
+                  <Checkbox
+                    key={panel.id}
+                    size="xs"
+                    label={panel.title}
+                    description={panel.id}
+                    checked={checked}
+                    onChange={(event) =>
+                      void run(() => savePanels(panel.id, event.currentTarget.checked))
+                    }
+                  />
+                );
+              })}
+              {extensionManager.listPanels().length === 0 && (
+                <Text size="xs" c="dimmed">
+                  No panels registered.
+                </Text>
+              )}
+            </Stack>
           </Card>
         </Stack>
       )}

@@ -161,26 +161,120 @@ body::before {
   padding: 0 18px;
 }
 
-/* --- Slash menu polish --- */
+/* --- Slash menu polish (compact) --- */
 
 .crepe-root .milkdown-slash-menu {
-  max-height: 340px;
+  max-height: 260px;
+  width: 210px;
   overflow-y: auto;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
   background: rgba(16, 19, 25, 0.98);
-  padding: 4px;
+  padding: 3px;
+}
+
+.crepe-root .milkdown-slash-menu .slash-group-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  opacity: 0.55;
 }
 
 .crepe-root .milkdown-slash-menu .slash-item {
-  border-radius: 7px;
-  padding: 6px 10px;
+  border-radius: 5px;
+  padding: 3px 8px;
+  gap: 6px;
+  min-height: 24px;
+  font-size: 12px;
+}
+
+.crepe-root .milkdown-slash-menu .slash-item .icon {
+  width: 16px;
+  height: 16px;
 }
 
 .crepe-root .milkdown-slash-menu .slash-item.active,
 .crepe-root .milkdown-slash-menu .slash-item:hover {
   background: rgba(255, 255, 255, 0.08);
+}
+
+/* --- Selection toolbar (bold/underline/…) minimal --- */
+
+.crepe-root .milkdown-toolbar {
+  padding: 2px;
+  gap: 0;
+  border-radius: 8px;
+}
+
+.crepe-root .milkdown-toolbar button {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 5px;
+}
+
+/* --- Activity bar --- */
+
+.activity-bar {
+  width: 40px;
+  flex: 0 0 40px;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(16, 16, 16, 0.6);
+  height: 100%;
+}
+
+.activity-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #8a92a3;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.activity-icon:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #e6e9ef;
+}
+
+.activity-icon-active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e6e9ef;
+}
+
+/* --- Task grid + board drag --- */
+
+.task-grid {
+  align-items: start;
+}
+
+.board-column-drop {
+  border-color: rgba(120, 160, 220, 0.6) !important;
+  background: rgba(120, 160, 220, 0.08) !important;
+}
+
+.board-card {
+  cursor: grab;
+  background: rgba(255, 255, 255, 0.035) !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+.board-card:active {
+  cursor: grabbing;
+}
+
+.board-card-dragging {
+  opacity: 0.45;
+}
+
+.icon-btn-active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e6e9ef;
 }
 
 /* --- Board --- */
@@ -193,7 +287,7 @@ body::before {
 }
 
 .board-columns {
-  min-width: 860px;
+  min-width: 760px;
   align-items: flex-start;
 }
 
@@ -523,6 +617,21 @@ html[data-mantine-color-scheme="light"] .crepe-root .milkdown-slash-menu {
 html[data-mantine-color-scheme="light"] .board-card {
   background: rgba(255, 255, 255, 0.6) !important;
   border-color: rgba(30, 40, 60, 0.1) !important;
+}
+
+html[data-mantine-color-scheme="light"] .activity-bar {
+  background: rgba(255, 255, 255, 0.6);
+  border-color: rgba(30, 40, 60, 0.08);
+}
+
+html[data-mantine-color-scheme="light"] .activity-icon {
+  color: #5c6575;
+}
+
+html[data-mantine-color-scheme="light"] .activity-icon:hover,
+html[data-mantine-color-scheme="light"] .activity-icon-active {
+  background: rgba(30, 50, 90, 0.08);
+  color: #141a26;
 }
 
 

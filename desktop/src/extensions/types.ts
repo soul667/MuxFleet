@@ -12,7 +12,7 @@ export type Disposable = { dispose(): void } | (() => void);
 
 /** Contribution declarations inside an extension manifest. */
 export interface ManifestContributions {
-  panels?: { id: string; title: string; workspaceTypes?: string[] }[];
+  panels?: { id: string; title: string }[];
   commands?: { id: string; title: string; category?: string }[];
   blocks?: { id: string; title?: string; markdown?: string }[];
   skills?: { id: string; title?: string; description?: string; body?: string }[];
@@ -38,8 +38,6 @@ export interface ExtensionManifest {
 export interface PanelDefinition {
   id: string;
   title: string;
-  /** Restrict the panel to workspace types ("tasks"/"chat"); empty means all. */
-  workspaceTypes?: string[];
   component: ComponentType<{ workspaceName: string }>;
 }
 

@@ -15,8 +15,9 @@ export const coreManifest: ExtensionManifest = {
     panels: [
       { id: "tasks", title: "Tasks" },
       { id: "docs", title: "Docs" },
-      { id: "board", title: "Board", workspaceTypes: ["tasks"] },
-      { id: "chat", title: "Chat", workspaceTypes: ["chat"] },
+      { id: "board", title: "Board" },
+      { id: "favorites", title: "Favorites" },
+      { id: "chat", title: "Chat" },
     ],
     commands: [
       { id: "open-tasks", title: "Open Tasks", category: "View" },

@@ -209,7 +209,7 @@ function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
     case "list_servers":
       return ["local"];
     case "get_settings":
-      return { syncToken: "", syncEnabled: true, lastSyncAt: null, lastSyncError: null };
+      return { syncToken: "", syncEnabled: true, lastSyncAt: null, lastSyncError: null, aiEnabled: false, aiBaseUrl: "", aiApiKey: "", aiModel: "", taskView: "list1", enabledPanels: [] };
     case "save_settings":
       return args?.settings;
     case "connect_all":

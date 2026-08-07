@@ -24,6 +24,17 @@ pub struct Settings {
     pub ai_api_key: String,
     #[serde(default)]
     pub ai_model: String,
+    /// Tasks layout: "list1" / "list2" / "list3" / "board".
+    #[serde(default = "default_task_view")]
+    pub task_view: String,
+    /// Panel ids visible in the workspace toolbar. Empty = all panels
+    /// registered by extensions are shown.
+    #[serde(default)]
+    pub enabled_panels: Vec<String>,
+}
+
+fn default_task_view() -> String {
+    "list1".into()
 }
 
 impl Default for Settings {
@@ -37,6 +48,8 @@ impl Default for Settings {
             ai_base_url: String::new(),
             ai_api_key: String::new(),
             ai_model: String::new(),
+            task_view: default_task_view(),
+            enabled_panels: Vec::new(),
         }
     }
 }

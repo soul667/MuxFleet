@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { ExtensionManager } from "./registry";
 import { coreManifest } from "./builtin/core/manifest";
 import { activateCore } from "./builtin/core/index";
+import { useMuxStore } from "../stores/serverStore";
 import type { PanelDefinition } from "./types";
 
 export { ExtensionManager };
@@ -50,17 +51,19 @@ function useExtensionVersion(): number {
   );
 }
 
-/** Panels visible for the given workspace type ("tasks"/"chat"/any). */
-export function usePanelsFor(workspaceType: string): PanelDefinition[] {
+/**
+ * Panels visible in the workspace toolbar. Every workspace gets the same
+ * panel set; the user can restrict it via Settings → Panels (`enabledPanels`,
+ * empty = all registered panels are shown).
+ */
+export function usePanelsFor(): PanelDefinition[] {
   const version = useExtensionVersion();
-  return useMemo(
-    () =>
-      extensionManager
-        .listPanels()
-        .filter(
-          (panel) =>
-            !panel.workspaceTypes?.length || panel.workspaceTypes.includes(workspaceType),
-        ),
-    [workspaceType, version],
-  );
+  const enabledPanels = useMuxStore((s) => s.sync.enabledPanels);
+  return useMemo(() => {
+    const all = extensionManager.listPanels();
+    if (!enabledPanels.length) return all;
+    const allowed = new Set(enabledPanels);
+    const filtered = all.filter((panel) => allowed.has(panel.id));
+    return filtered.length > 0 ? filtered : all;
+  }, [enabledPanels, version]);
 }

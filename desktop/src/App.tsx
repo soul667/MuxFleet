@@ -65,6 +65,7 @@ export default function App() {
   const servers = useMuxStore((s) => s.servers);
   const settingsOpen = useMuxStore((s) => s.settingsOpen);
   const settingsTab = useMuxStore((s) => s.settingsTab);
+  const sidebarCollapsed = useMuxStore((s) => s.sidebarCollapsed);
   const closeSettings = useMuxStore((s) => s.closeSettings);
 
   useEffect(() => {
@@ -81,7 +82,7 @@ export default function App() {
         <AppShell
           className="app-shell"
           header={{ height: 44 }}
-          navbar={{ width: 220, breakpoint: "sm" }}
+          navbar={{ width: sidebarCollapsed ? 40 : 260, breakpoint: "sm" }}
           padding="sm"
         >
           <AppShell.Header className="glass-header">

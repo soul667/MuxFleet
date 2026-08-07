@@ -34,7 +34,7 @@ const STATE_BADGE: Record<string, [string, string]> = {
   disconnected: ["gray", "Offline"],
 };
 
-export function TaskList({ embedded = false }: { embedded?: boolean }) {
+export function TaskList({ embedded = false, columns = 1 }: { embedded?: boolean; columns?: 1 | 2 | 3 }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -114,6 +114,7 @@ export function TaskList({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <Stack gap={4} className="task-list">
+      <Stack gap={4} style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 6, alignItems: "start" }}>
       {!embedded && (
         <Group justify="space-between" px={2} mb={2}>
           <Text size="xs" c="dimmed">
@@ -132,12 +133,14 @@ export function TaskList({ embedded = false }: { embedded?: boolean }) {
           </Button>
         </Group>
       )}
+      </Stack>
       <TaskEditorModal
         opened={editorOpen}
         initial={editing}
         onClose={() => setEditorOpen(false)}
         onSubmit={(values) => void saveTask(values)}
       />
+      <div className="task-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 6, alignItems: "start" }}>
       {(actionError || useMuxStore.getState().error) && (
         <Text
           className="glass-card"
@@ -178,12 +181,13 @@ export function TaskList({ embedded = false }: { embedded?: boolean }) {
         />
       ))}
       {workspace.tasks.length === 0 && (
-        <Card className="glass-card" withBorder padding="lg" radius="md">
+        <Card className="glass-card" withBorder padding="lg" radius="md" style={{ gridColumn: "1 / -1" }}>
           <Text size="xs" c="dimmed" ta="center">
             No tasks in this workspace
           </Text>
         </Card>
       )}
+      </div>
     </Stack>
   );
 }
@@ -247,33 +251,39 @@ function TaskRow({
           </Badge>
         </Group>
         <Group gap={4} wrap="nowrap">
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={<IconPlayerPlay size={12} />}
-            onClick={onRun}
-            disabled={!connected}
-          >
-            Run
-          </Button>
-          <Button
-            size="xs"
-            variant={previewing ? "filled" : "light"}
-            leftSection={<IconTerminal2 size={12} />}
-            onClick={onPreview}
-            disabled={!connected || !actual || embedded}
-          >
-            {previewing ? "Close" : "Preview"}
-          </Button>
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={<IconPlayerStop size={12} />}
-            onClick={onStop}
-            disabled={!connected}
-          >
-            Stop
-          </Button>
+          <Tooltip label="Run" withArrow>
+            <button
+              type="button"
+              className={`icon-btn${previewing ? "" : ""}`}
+              onClick={onRun}
+              disabled={!connected}
+              aria-label="Run"
+            >
+              <IconPlayerPlay size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip label={previewing ? "Close preview" : "Preview"} withArrow>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onPreview}
+              disabled={!connected || !actual || embedded}
+              aria-label="Preview"
+            >
+              <IconTerminal2 size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Stop" withArrow>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onStop}
+              disabled={!connected}
+              aria-label="Stop"
+            >
+              <IconPlayerStop size={14} />
+            </button>
+          </Tooltip>
           {!embedded && (
             <>
               <Tooltip label="Edit task" withArrow>
