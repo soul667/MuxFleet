@@ -45,7 +45,7 @@ export function WorkspacePane() {
       ];
 
   return (
-    <Stack gap={0} className="ws-root" style={{ height: "100%" }}>
+    <Stack gap={0} className="ws-root" style={{ flex: 1, minHeight: 0 }}>
       <Group className="ws-toolbar" justify="space-between" px="sm" py={6} wrap="nowrap">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
           <Text size="sm" fw={700} truncate>
