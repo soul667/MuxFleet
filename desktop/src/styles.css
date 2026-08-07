@@ -45,15 +45,16 @@ body::before {
 
 .app-main {
   background: transparent !important;
-  padding-top: 16px !important;
 }
 
 /* --- Workspace shell: toolbar + full-bleed content --- */
 
 .ws-main {
-  padding: 0 !important;
   min-width: 0;
   overflow: hidden;
+  padding: 0 !important;
+  padding-top: var(--app-shell-header-offset, 44px) !important;
+  padding-left: var(--app-shell-navbar-offset, 220px) !important;
 }
 
 .ws-root {

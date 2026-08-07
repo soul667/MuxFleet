@@ -50,6 +50,7 @@ function GlobalErrorBanner() {
         whiteSpace: "pre-wrap",
         maxHeight: "40vh",
         overflowY: "auto",
+        pointerEvents: "none",
       }}
     >
       <Text size="xs" fw={700} c="#f2c9b8" mb={4}>

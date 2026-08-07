@@ -1,4 +1,3 @@
-import React from "react";
 import ReactDOM from "react-dom/client";
 import "@mantine/core/styles.css";
 import "@xterm/xterm/css/xterm.css";
@@ -6,10 +5,10 @@ import "./styles.css";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import App from "./App";
 
+// StrictMode is intentionally off: its dev-only double-mount races with
+// ProseMirror/Crepe editor creation (async create/destroy on one DOM node).
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>,
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
 );
