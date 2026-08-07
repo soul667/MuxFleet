@@ -53,6 +53,15 @@ const MOCK: Record<string, Record<string, MockDoc>> = {
   },
 };
 
+const MOCK_FAVORITES: Record<
+  string,
+  { id: string; type: string; title: string; url?: string | null; code?: string | null; created_at: number }[]
+> = {};
+
+function mockFavorites(workspace: string) {
+  return (MOCK_FAVORITES[workspace] ??= []);
+}
+
 const MOCK_CHAT: Record<string, unknown[]> = {
   "opencode-chat": [
     {
@@ -127,7 +136,7 @@ const MOCK_CHAT: Record<string, unknown[]> = {
     {
       role: "assistant",
       content:
-        "已在 index.md 里补充了 Deploy 章节，并确认文档里已有相关说明。",
+        "已在 index.md 里补充了 Deploy 章节，并确认文档里已有相关说明。\n\n```bash\ndocker compose up -d --build\n```\n\n也可以参考下面的 Python 示例：\n\n```python\ndef deploy():\n    print(\"deploying...\")\n```\n\n折叠块示例：\n\n```muxfleet-fold\n实验结论\n- 训练 500 步后 loss 收敛\n- 详情见 [[实验记录]]\n```\n\n公式示例：行内 $E = mc^2$，行间：\n\n$$\n\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}\n$$",
       meta: null,
       created_at: "1754300006",
     },
@@ -209,7 +218,7 @@ function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
     case "list_servers":
       return ["local"];
     case "get_settings":
-      return { syncToken: "", syncEnabled: true, lastSyncAt: null, lastSyncError: null, aiEnabled: false, aiBaseUrl: "", aiApiKey: "", aiModel: "", taskView: "list1", enabledPanels: [] };
+      return { syncToken: "", syncEnabled: true, lastSyncAt: null, lastSyncError: null, aiEnabled: false, aiBaseUrl: "", aiApiKey: "", aiModel: "", aiKeySource: "", taskView: "list1", enabledPanels: [], shortcuts: {} };
     case "save_settings":
       return args?.settings;
     case "connect_all":
@@ -304,8 +313,38 @@ function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
       list.push({ role: args?.role, content: args?.content, meta: args?.meta ?? null, created_at: String(Date.now() / 1000) });
       return list;
     }
+    case "list_favorites":
+      return mockFavorites(workspace);
+    case "add_favorite": {
+      const list = mockFavorites(workspace);
+      list.push({
+        id: `fav-${list.length + 1}`,
+        type: String(args?.kind ?? "link"),
+        title: String(args?.title ?? ""),
+        url: typeof args?.url === "string" ? args.url : null,
+        code: typeof args?.code === "string" ? args.code : null,
+        created_at: Date.now() / 1000,
+      });
+      return list;
+    }
+    case "update_favorite": {
+      const fav = args?.favorite as { id: string } | undefined;
+      if (fav) {
+        const list = mockFavorites(workspace);
+        const index = list.findIndex((item) => item.id === fav.id);
+        if (index >= 0) list[index] = { ...list[index], ...fav };
+      }
+      return mockFavorites(workspace);
+    }
+    case "delete_favorite": {
+      const id = String(args?.id ?? "");
+      const list = mockFavorites(workspace);
+      const next = list.filter((item) => item.id !== id);
+      MOCK_FAVORITES[workspace] = next;
+      return next;
+    }
     case "codex_status":
-      return { available: false, model: "", provider: "" };
+      return { available: true, model: "gpt-5.1-codex", provider: "codex" };
     case "open_terminal":
     case "terminal_write":
     case "terminal_resize":

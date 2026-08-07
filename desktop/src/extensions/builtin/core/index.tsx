@@ -5,7 +5,7 @@
 import type { ExtensionContext, SkillDefinition } from "../../types";
 import { workspaceApi } from "../../workspaceApi";
 import { BoardView } from "../../../components/BoardView";
-import { ChatPane } from "../../../components/ChatPane";
+import { ChatPane } from "../../../components/chat";
 import { DocumentPane } from "../../../components/DocumentPane";
 import { TaskList } from "../../../components/TaskList";
 import { FavoritesPanel } from "../../../components/FavoritesPanel";

@@ -4,6 +4,8 @@ import { useMemo, useSyncExternalStore } from "react";
 import { ExtensionManager } from "./registry";
 import { coreManifest } from "./builtin/core/manifest";
 import { activateCore } from "./builtin/core/index";
+import { docStatsManifest, activateDocStats } from "./samples/doc-stats";
+import { snippetsManifest, activateSnippets } from "./samples/snippets";
 import { useMuxStore } from "../stores/serverStore";
 import type { PanelDefinition } from "./types";
 
@@ -37,6 +39,15 @@ export function bootExtensions(): void {
     extensionManager.addPackage({
       manifest: coreManifest,
       activate: activateCore,
+    });
+    // Sample extensions demonstrating the contribution points (E0).
+    extensionManager.addPackage({
+      manifest: docStatsManifest,
+      activate: activateDocStats,
+    });
+    extensionManager.addPackage({
+      manifest: snippetsManifest,
+      activate: activateSnippets,
     });
   } catch (error) {
     // Core failing to boot must never take down the app shell.

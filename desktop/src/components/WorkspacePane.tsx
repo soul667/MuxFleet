@@ -1,13 +1,28 @@
+// WorkspacePane: the single top toolbar (workspace select + panel tabs +
+// workspace actions) plus the active panel. The old global HeaderBar was
+// merged here so the app has exactly one toolbar row.
+
+import { useState } from "react";
 import {
-  ActionIcon,
   Badge,
+  Button,
   Group,
+  Modal,
   SegmentedControl,
+  Select,
   Stack,
   Text,
+  TextInput,
   Tooltip,
 } from "@mantine/core";
-import { IconSettings, IconTerminal2 } from "@tabler/icons-react";
+import {
+  IconDeviceFloppy,
+  IconFolderPlus,
+  IconPlayerPlay,
+  IconRefresh,
+  IconSettings,
+  IconTerminal2,
+} from "@tabler/icons-react";
 import { useMuxStore } from "../stores/serverStore";
 import { usePanelsFor } from "../extensions";
 import { CommandPalette } from "./CommandPalette";
@@ -17,12 +32,35 @@ import { TaskList } from "./TaskList";
 export function WorkspacePane() {
   const workspace = useMuxStore((s) => s.workspace);
   const workspaceDirty = useMuxStore((s) => s.workspaceDirty);
+  const activeWorkspaceName = useMuxStore((s) => s.activeWorkspaceName);
+  const workspaces = useMuxStore((s) => s.workspaces);
   const activePanel = useMuxStore((s) => s.activePanel);
   const setActivePanel = useMuxStore((s) => s.setActivePanel);
   const taskView = useMuxStore((s) => s.sync.taskView);
   const openSettings = useMuxStore((s) => s.openSettings);
+  const loadWorkspace = useMuxStore((s) => s.loadWorkspace);
+  const createWorkspace = useMuxStore((s) => s.createWorkspace);
+  const saveWorkspace = useMuxStore((s) => s.saveWorkspace);
+  const connectAll = useMuxStore((s) => s.connectAll);
+  const refresh = useMuxStore((s) => s.refresh);
+  const applyWorkspace = useMuxStore((s) => s.applyWorkspace);
+  const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false);
+  const [newWorkspaceName, setNewWorkspaceName] = useState("");
 
   const panels = usePanelsFor();
+
+  const reload = async () => {
+    await connectAll();
+    await refresh();
+  };
+
+  const create = async () => {
+    const name = newWorkspaceName.trim();
+    if (!name) return;
+    await createWorkspace(name);
+    setNewWorkspaceName("");
+    setNewWorkspaceOpen(false);
+  };
 
   if (!workspace) {
     return (
@@ -43,21 +81,38 @@ export function WorkspacePane() {
 
   return (
     <Stack gap={0} className="ws-root" style={{ flex: 1, minHeight: 0 }}>
-      <Group className="ws-toolbar" justify="space-between" px="sm" py={6} wrap="nowrap">
+      <Group className="ws-toolbar" justify="space-between" px="sm" py={5} wrap="nowrap">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-          <Text size="sm" fw={700} truncate>
-            {workspace.name}
-          </Text>
-          <Badge size="xs" variant="light">
-            {workspace.tasks.length} tasks
-          </Badge>
+          <Select
+            className="workspace-select"
+            size="xs"
+            w={140}
+            value={activeWorkspaceName || null}
+            data={workspaces}
+            onChange={(value) => value && void loadWorkspace(value).catch(() => undefined)}
+            placeholder="Workspace"
+            searchable
+            checkIconPosition="right"
+            aria-label="Select workspace"
+          />
+          <Tooltip label="New workspace" withArrow>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setNewWorkspaceOpen(true)}
+              aria-label="New workspace"
+            >
+              <IconFolderPlus size={15} />
+            </button>
+          </Tooltip>
           {workspaceDirty && (
             <Badge size="xs" variant="light">
               unsaved
             </Badge>
           )}
         </Group>
-        <Group gap={6} wrap="nowrap">
+
+        <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
           {panels.length > 0 && (
             <SegmentedControl
               size="xs"
@@ -67,10 +122,46 @@ export function WorkspacePane() {
             />
           )}
           <CommandPalette />
-          <Tooltip label="Workspace settings">
-            <ActionIcon size="sm" variant="subtle" onClick={() => openSettings("workspace")} aria-label="Workspace settings">
+          <Tooltip label="Save workspace" withArrow>
+            <button
+              type="button"
+              className={`icon-btn${workspaceDirty ? " icon-btn-active" : ""}`}
+              onClick={() => void saveWorkspace().catch(() => undefined)}
+              disabled={!workspaceDirty}
+              aria-label="Save workspace"
+            >
+              <IconDeviceFloppy size={15} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Apply workspace" withArrow>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void applyWorkspace().catch(() => undefined)}
+              aria-label="Apply workspace"
+            >
+              <IconPlayerPlay size={15} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Reconnect and refresh" withArrow>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void reload()}
+              aria-label="Reconnect and refresh"
+            >
+              <IconRefresh size={15} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Settings" withArrow>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => openSettings("sync")}
+              aria-label="Settings"
+            >
               <IconSettings size={15} />
-            </ActionIcon>
+            </button>
           </Tooltip>
         </Group>
       </Group>
@@ -95,6 +186,30 @@ export function WorkspacePane() {
           </Stack>
         )}
       </div>
+
+      <Modal opened={newWorkspaceOpen} onClose={() => setNewWorkspaceOpen(false)} title="New workspace" centered>
+        <Text size="xs" c="dimmed" mb="sm">
+          Creates a YAML workspace under ~/.muxfleet/workspaces.
+        </Text>
+        <TextInput
+          label="Workspace name"
+          placeholder="robot-lab"
+          value={newWorkspaceName}
+          onChange={(event) => setNewWorkspaceName(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") void create();
+          }}
+          data-autofocus
+        />
+        <Group justify="flex-end" mt="md">
+          <Button variant="subtle" onClick={() => setNewWorkspaceOpen(false)}>
+            Cancel
+          </Button>
+          <Button onClick={() => void create()} disabled={!newWorkspaceName.trim()}>
+            Create
+          </Button>
+        </Group>
+      </Modal>
     </Stack>
   );
 }

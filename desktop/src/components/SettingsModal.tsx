@@ -25,15 +25,17 @@ import {
   IconCloudOff,
   IconCloudUpload,
   IconLayoutDashboard,
+  IconKeyboard,
   IconPlugConnected,
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
 import { useMuxStore } from "../stores/serverStore";
 import { extensionManager } from "../extensions";
+import { DEFAULT_ALIASES } from "./editor/editorMenu";
 import { SYNC_URL } from "../lib/sync";
 
-export type SettingsTab = "sync" | "workspace" | "ai" | "panels";
+export type SettingsTab = "sync" | "workspace" | "ai" | "panels" | "shortcuts";
 
 interface SettingsModalProps {
   opened: boolean;
@@ -109,6 +111,32 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
     await saveSyncSettings({ enabledPanels: hasAll ? [] : next });
   };
 
+  const aiKeySourceInfo = () => {
+    const source = sync.aiKeySource;
+    if (source === "opencode") {
+      return (
+        <Badge size="sm" variant="light" color="teal" mb="xs">
+          Key loaded from opencode config (中转站), stored in environment only
+        </Badge>
+      );
+    }
+    if (source === "env") {
+      return (
+        <Badge size="sm" variant="light" color="teal" mb="xs">
+          Key loaded from MUXFLEET_AI_API_KEY environment variable
+        </Badge>
+      );
+    }
+    return null;
+  };
+
+  const shortcutRows = Object.entries(DEFAULT_ALIASES).map(([id, defaultAlias]) => ({
+    id,
+    label: id,
+    defaultAlias,
+    value: sync.shortcuts?.[id] ?? "",
+  }));
+
   return (
     <Modal opened={opened} onClose={onClose} title="Settings" size="lg" radius="md" centered>
       <SegmentedControl
@@ -122,6 +150,7 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
           { label: "Workspace board", value: "workspace" },
           { label: "AI", value: "ai" },
           { label: "Panels", value: "panels" },
+          { label: "Shortcuts", value: "shortcuts" },
         ]}
       />
 
@@ -347,8 +376,7 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
               </Badge>
             </Group>
             <Text size="xs" c="dimmed" mb="sm">
-              Any OpenAI-compatible endpoint works (OpenAI, DeepSeek, Ollama at http://localhost:11434/v1 …).
-              Select text in a note and run the AI prompt to get streaming completions.
+              Select text in a note and use the AI prompt to get streaming completions.
             </Text>
             <TextInput
               label="Base URL"
@@ -358,13 +386,26 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
               size="xs"
               mb="xs"
             />
+            {aiKeySourceInfo()}
             <TextInput
               label="API key"
-              placeholder="sk-…"
-              value={sync.aiApiKey}
+              placeholder={
+                sync.aiKeySource === "opencode"
+                  ? "Loaded from opencode config (not stored)"
+                  : sync.aiKeySource === "env"
+                    ? "Loaded from MUXFLEET_AI_API_KEY"
+                    : "sk-…"
+              }
+              value={sync.aiKeySource === "settings" ? sync.aiApiKey : ""}
+              disabled={sync.aiKeySource !== "settings"}
               onChange={(event) => void run(() => saveSyncSettings({ aiApiKey: event.currentTarget.value }))}
               size="xs"
               mb="xs"
+              description={
+                sync.aiKeySource === "settings"
+                  ? "Stored in settings.json"
+                  : "Keys from the environment or opencode config are never written to disk"
+              }
             />
             <TextInput
               label="Model"
@@ -416,6 +457,55 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
                   No panels registered.
                 </Text>
               )}
+            </Stack>
+          </Card>
+        </Stack>
+      )}
+
+      {tab === "shortcuts" && (
+        <Stack gap="md">
+          <Card withBorder radius="md" padding="sm">
+            <Group justify="space-between" mb={4}>
+              <Group gap="xs">
+                <IconKeyboard size={16} />
+                <Text size="sm" fw={600}>
+                  Slash shortcuts (拼音)
+                </Text>
+              </Group>
+              <Badge size="sm" variant="light">
+                type / + alias + Enter
+              </Badge>
+            </Group>
+            <Text size="xs" c="dimmed" mb="sm">
+              In a note, type a slash and a pinyin alias to insert the block
+              instantly — e.g. <b>/zd</b> for Fold, <b>/fgx</b> for Divider.
+              Customize any alias below; empty = restore default.
+            </Text>
+            <Stack gap={6}>
+              {shortcutRows.map((row) => (
+                <Group key={row.id} gap="sm" wrap="nowrap">
+                  <Text size="xs" fw={600} w={150} truncate>
+                    {row.label}
+                  </Text>
+                  <TextInput
+                    size="xs"
+                    style={{ flex: 1 }}
+                    placeholder={`/ ${row.defaultAlias}`}
+                    value={row.value}
+                    onChange={(event) =>
+                      void run(() =>
+                        saveSyncSettings({
+                          shortcuts: {
+                            ...sync.shortcuts,
+                            [row.id]: event.currentTarget.value.trim(),
+                          },
+                        }),
+                      )
+                    }
+                    aria-label={`Shortcut for ${row.label}`}
+                  />
+                </Group>
+              ))}
             </Stack>
           </Card>
         </Stack>

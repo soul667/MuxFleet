@@ -8,7 +8,6 @@ import {
 import { useMuxStore } from "./stores/serverStore";
 import { Sidebar } from "./components/Sidebar";
 import { WorkspacePane } from "./components/WorkspacePane";
-import { HeaderBar } from "./components/HeaderBar";
 import { SettingsModal } from "./components/SettingsModal";
 
 function GlobalErrorBanner() {
@@ -81,13 +80,9 @@ export default function App() {
         <GlobalErrorBanner />
         <AppShell
           className="app-shell"
-          header={{ height: 44 }}
           navbar={{ width: sidebarCollapsed ? 40 : 260, breakpoint: "sm" }}
           padding="sm"
         >
-          <AppShell.Header className="glass-header">
-            <HeaderBar />
-          </AppShell.Header>
           <AppShell.Navbar className="glass-navbar">
             <Sidebar servers={servers} />
           </AppShell.Navbar>

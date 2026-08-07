@@ -1,48 +1,24 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Crepe } from "@milkdown/crepe";
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { Ctx } from "@milkdown/kit/ctx";
+import type { EditorView } from "@milkdown/kit/prose/view";
+import { TextSelection } from "@milkdown/kit/prose/state";
 import type { AIPromptContext, AIProvider } from "@milkdown/crepe/feature/ai";
-import { Badge, Group, Tooltip } from "@mantine/core";
-import { IconDeviceFloppy } from "@tabler/icons-react";
 import { wikiSuggestFeature, type WikiDocOption } from "../lib/wikiSuggest";
 import { useMuxStore } from "../stores/serverStore";
+import { buildEditorActions, insertTextAtSlash, type EditorMenuAction } from "./editor/editorMenu";
+import { EditorMenuPanel } from "./editor/EditorMenuPanel";
 import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/frame.css";
 import "@milkdown/crepe/theme/frame-dark.css";
 
-const WIKI_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
-const NOTE_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
-const MERMAID_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>';
-const DATE_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
-const TAG_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.83z"/><circle cx="7" cy="7" r="1"/></svg>';
-
-/** Replace the `/query` right before the cursor and insert `text`. */
-function insertAtSlash(ctx: Ctx, text: string) {
-  const view = ctx.get(editorViewCtx);
-  const { state } = view;
-  const { from, empty } = state.selection;
-  const before = state.doc.textBetween(Math.max(0, from - 40), from, "\n", " ");
-  const match = /(^|\s)\/[a-zA-Z0-9-]*$/.exec(before);
-  if (empty && match) {
-    const start = from - match[0].length;
-    view.dispatch(state.tr.insertText(text, start, from));
-  } else {
-    view.dispatch(state.tr.insertText(text));
-  }
-  view.focus();
+interface MenuState {
+  anchor: { top: number; left: number };
+  query: string;
+  actions: EditorMenuAction[];
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-/** OpenAI-compatible streaming provider for the Crepe AI feature. */
 function makeAiProvider(baseUrl: string, apiKey: string, model: string): AIProvider {
   const endpoint = `${baseUrl.replace(/\/$/, "")}/chat/completions`;
   return async function* aiProvider(context: AIPromptContext, signal: AbortSignal) {
@@ -113,6 +89,9 @@ function CrepeEditor({
   const contentRef = useRef(content);
   const docsRef = useRef(documents);
   const lastEmittedRef = useRef<string | null>(null);
+  const ctxRef = useRef<Ctx | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
   const aiSettingsRef = useRef({ baseUrl: "", apiKey: "", model: "" });
   const aiEnabledRef = useRef(false);
   contentRef.current = content;
@@ -120,6 +99,91 @@ function CrepeEditor({
   const sync = useMuxStore((s) => s.sync);
   aiSettingsRef.current = { baseUrl: sync.aiBaseUrl, apiKey: sync.aiApiKey, model: sync.aiModel };
   aiEnabledRef.current = sync.aiEnabled && Boolean(sync.aiBaseUrl.trim() && sync.aiModel.trim());
+
+  /** Non-streaming chat completion used by the AI insert mode of the menu. */
+  const aiGenerate = useCallback(async (instruction: string): Promise<string> => {
+    const { baseUrl, apiKey, model } = aiSettingsRef.current;
+    if (!baseUrl || !model) throw new Error("AI is not configured (Settings → AI)");
+    const endpoint = `${baseUrl.replace(/\/$/, "")}/chat/completions`;
+    const view = viewRef.current;
+    const before = view
+      ? view.state.doc.textBetween(Math.max(0, view.state.selection.from - 2000), view.state.selection.from, "\n", " ")
+      : "";
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a note-writing assistant. Return ONLY the Markdown content to insert at the cursor, no commentary or code fences.",
+          },
+          {
+            role: "user",
+            content: `Document context (before cursor):\n${before.slice(-1500)}\n\nInstruction: ${instruction}`,
+          },
+        ],
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`AI request failed: HTTP ${response.status}`);
+    }
+    const data = (await response.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const result = data.choices?.[0]?.message?.content?.trim() ?? "";
+    if (!result) throw new Error("AI returned an empty response");
+    return result;
+  }, []);
+
+  /** Decide whether to show the custom menu for the current selection. */
+  const checkMenu = useCallback((view: EditorView, force = false, anchorOverride?: { top: number; left: number }) => {
+    if (!force) {
+      const { selection } = view.state;
+      if (!(selection instanceof TextSelection)) {
+        setMenu(null);
+        return;
+      }
+      const { $head } = selection;
+      const parent = $head.parent;
+      if (!["paragraph", "heading"].includes(parent.type.name)) {
+        setMenu(null);
+        return;
+      }
+      // Only when the caret sits at the very end of the node's text.
+      if ($head.parentOffset !== parent.content.size) {
+        setMenu(null);
+        return;
+      }
+      const text = parent.textContent ?? "";
+      if (!text.startsWith("/")) {
+        setMenu(null);
+        return;
+      }
+      const coords = view.coordsAtPos($head.pos);
+      const ctx = ctxRef.current;
+      if (!ctx) return;
+      setMenu({
+        anchor: anchorOverride ?? { top: coords.bottom + 6, left: coords.left },
+        query: text.slice(1),
+        actions: buildEditorActions(ctx),
+      });
+      return;
+    }
+    // Block "+" handle: show the full insert menu at the handle position.
+    const ctx = ctxRef.current;
+    if (!ctx) return;
+    setMenu({
+      anchor: anchorOverride ?? { top: 100, left: 100 },
+      query: "",
+      actions: buildEditorActions(ctx),
+    });
+  }, []);
 
   useEffect(() => {
     if (!rootRef.current) return;
@@ -149,41 +213,13 @@ function CrepeEditor({
               ),
             }
           : undefined,
+        // The built-in Vue slash menu is replaced by our EditorMenuPanel. Its
+        // hidden menu must contain NO items, otherwise its window-level Enter
+        // handler still runs and inserts a default item (e.g. LaTeX math).
         [Crepe.Feature.BlockEdit]: {
-          buildMenu: (builder) => {
-            builder.addGroup("muxfleet", "MuxFleet").addItem("wiki", {
-              label: "Wiki link",
-              icon: WIKI_ICON,
-              onRun: (ctx: Ctx) => insertAtSlash(ctx, "[["),
-            });
-            builder
-              .getGroup("muxfleet")
-              .addItem("callout-note", {
-                label: "Callout: note",
-                icon: NOTE_ICON,
-                onRun: (ctx: Ctx) => insertAtSlash(ctx, "> [!note]\n> "),
-              })
-              .addItem("callout-warning", {
-                label: "Callout: warning",
-                icon: NOTE_ICON,
-                onRun: (ctx: Ctx) => insertAtSlash(ctx, "> [!warning]\n> "),
-              })
-              .addItem("mermaid", {
-                label: "Mermaid diagram",
-                icon: MERMAID_ICON,
-                onRun: (ctx: Ctx) => insertAtSlash(ctx, "```mermaid\ngraph TD\n  A --> B\n```\n"),
-              })
-              .addItem("date", {
-                label: "Today's date",
-                icon: DATE_ICON,
-                onRun: (ctx: Ctx) => insertAtSlash(ctx, today()),
-              })
-              .addItem("tag", {
-                label: "Tag",
-                icon: TAG_ICON,
-                onRun: (ctx: Ctx) => insertAtSlash(ctx, "#"),
-              });
-          },
+          textGroup: null,
+          listGroup: null,
+          advancedGroup: null,
         },
       },
     });
@@ -195,51 +231,78 @@ function CrepeEditor({
         onContentChange(markdown);
       });
     });
-    void crepe.create();
+    void crepe.create().then(() => {
+      const ctx = crepe.editor.action((c) => c);
+      ctxRef.current = ctx;
+      const view = ctx.get(editorViewCtx);
+      viewRef.current = view;
+
+      // Re-evaluate the slash menu on every editor state change. ProseMirror
+      // input goes through `updateState` (not `update`), so wrap that.
+      const originalUpdateState = view.updateState.bind(view);
+      view.updateState = (state) => {
+        originalUpdateState(state);
+        checkMenu(viewRef.current!);
+      };
+
+      // Take over the block "+" handle (first operation-item). Captured in the
+      // capture phase so it runs before Crepe's own Vue handler.
+      const onPointerUp = (event: PointerEvent) => {
+        const target = event.target as HTMLElement;
+        const handle = target.closest(".milkdown-block-handle");
+        if (!handle) return;
+        const firstItem = handle.querySelector(":scope > .operation-item");
+        if (!firstItem?.contains(target)) return;
+        const rect = handle.getBoundingClientRect();
+        checkMenu(viewRef.current!, true, { top: rect.bottom + 6, left: rect.left });
+      };
+      document.addEventListener("pointerup", onPointerUp, true);
+
+      return () => {
+        document.removeEventListener("pointerup", onPointerUp, true);
+      };
+    });
     return () => {
       void crepe.destroy();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div ref={rootRef} className="crepe-root" />;
+  return (
+    <>
+      <div ref={rootRef} className="crepe-root" />
+      <EditorMenuPanel
+        open={Boolean(menu)}
+        actions={menu?.actions ?? []}
+        anchor={menu?.anchor ?? null}
+        query={menu?.query ?? ""}
+        aiEnabled={true}
+        onExecute={(action) => {
+          action.run();
+          setMenu(null);
+        }}
+        onAiGenerate={aiGenerate}
+        onInsertText={(text) => {
+          const ctx = ctxRef.current;
+          if (ctx) insertTextAtSlash(ctx, text);
+        }}
+        onClose={() => setMenu(null)}
+      />
+    </>
+  );
 }
 
 export function MarkdownEditor({
   content,
   documents,
-  dirty,
-  saving,
   onContentChange,
-  onSave,
 }: {
   content: string;
   documents: WikiDocOption[];
-  dirty: boolean;
-  saving: boolean;
   onContentChange: (markdown: string) => void;
-  onSave: () => void;
 }) {
   return (
     <div className="doc-editor">
       <CrepeEditor content={content} documents={documents} onContentChange={onContentChange} />
-      <Group justify="flex-end" gap={6} mt={6}>
-        {dirty && (
-          <Badge size="xs" variant="light">
-            unsaved
-          </Badge>
-        )}
-        <Tooltip label="Save document" withArrow>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onSave}
-            aria-label="Save document"
-            disabled={saving || !dirty}
-          >
-            <IconDeviceFloppy size={15} />
-          </button>
-        </Tooltip>
-      </Group>
     </div>
   );
 }

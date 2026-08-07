@@ -87,10 +87,14 @@ export interface SyncSettings {
   aiBaseUrl: string;
   aiApiKey: string;
   aiModel: string;
+  /** Key source: "env" / "opencode" / "settings". Never persisted. */
+  aiKeySource: string;
   /** Tasks layout: list1 / list2 / list3 / board. */
   taskView: string;
   /** Panel ids visible in the workspace toolbar; empty = all. */
   enabledPanels: string[];
+  /** Pinyin slash shortcuts (actionId -> alias), e.g. fold -> "zd". */
+  shortcuts: Record<string, string>;
 }
 
 export interface Favorite {
@@ -209,8 +213,10 @@ export const useMuxStore = create<MuxState>((set, get) => ({
     aiBaseUrl: "",
     aiApiKey: "",
     aiModel: "",
+    aiKeySource: "",
     taskView: "list1",
     enabledPanels: [],
+    shortcuts: {},
   },
   settingsOpen: false,
   settingsTab: "sync",

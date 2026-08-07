@@ -71,13 +71,19 @@ function sidebar() {
 }
 
 export default defineConfig({
-  title: "MuxFleet Workspaces",
-  description: "Per-workspace documentation synced from the MuxFleet server",
+  title: "MuxFleet",
+  description: "让对话、终端与笔记融为一体——以 Workspace 为核心的桌面工作环境",
   themeConfig: {
-    nav: [{ text: "Workspaces", link: "/workspaces/" }],
+    nav: [
+      { text: "主页", link: "/" },
+      { text: "Workspaces", link: "/workspaces/" },
+    ],
     sidebar: sidebar(),
     search: {
       provider: "local",
+    },
+    footer: {
+      message: "MIT License",
     },
   },
 });

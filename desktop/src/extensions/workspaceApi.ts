@@ -5,7 +5,6 @@
 // shaped as a stable host API (see README "Plugin Host API").
 
 import { useMuxStore, type Workspace } from "../stores/serverStore";
-import type { Disposable } from "./types";
 
 export interface WorkspaceInfo {
   name: string;
@@ -39,8 +38,8 @@ export interface WorkspaceApi {
   getActivePanel(): string | null;
   /** Switch the active panel; safe no-op for unknown ids. */
   setActivePanel(panelId: string): void;
-  /** Subscribe to workspace switching; returns a Disposable. */
-  onWorkspaceChanged(listener: () => void): Disposable;
+  /** Subscribe to workspace switching; returns an unsubscribe function. */
+  onWorkspaceChanged(listener: () => void): () => void;
 }
 
 function snapshotWorkspace(workspace: Workspace | null): WorkspaceInfo | null {

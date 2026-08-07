@@ -48,17 +48,16 @@ body::before {
   background: transparent !important;
 }
 
-/* --- Workspace shell: toolbar + full-bleed content --- */
+/* --- Workspace shell: single toolbar + full-bleed content --- */
 
 .ws-main {
-  height: calc(100vh - var(--app-shell-header-offset, 44px));
+  height: 100vh;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   padding: 0 !important;
-  padding-top: var(--app-shell-header-offset, 44px) !important;
   padding-left: var(--app-shell-navbar-offset, 220px) !important;
 }
 
@@ -98,6 +97,25 @@ body::before {
 
 .doc-pane-header {
   flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  padding: 4px 6px;
+  border-radius: 9px;
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+/* Document actions only appear when the toolbar is hovered — keeps the
+   workspace to a single visible toolbar row. */
+.doc-pane-header .doc-actions {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.doc-pane-header:hover .doc-actions,
+.doc-pane-header:focus-within .doc-actions {
+  opacity: 1;
 }
 
 .doc-pane-scroll {
@@ -147,6 +165,17 @@ body::before {
   background: #121212;
 }
 
+/* Override Crepe's default fonts (Open Sans + Georgia serif headings)
+   with the system UI stack — much better for CJK text. Must target the
+   editor element itself: the theme defines these vars on `.milkdown`. */
+.crepe-root .milkdown {
+  --crepe-font-title: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC",
+    "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --crepe-font-default: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --crepe-font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .crepe-root .milkdown {
   flex: 1;
   min-height: 0;
@@ -161,43 +190,27 @@ body::before {
   padding: 0 18px;
 }
 
-/* --- Slash menu polish (compact) --- */
-
+/* --- Custom editor menu panel (React) --- */
+/* Crepe's built-in Vue slash menu is replaced by our own EditorMenuPanel;
+   keep its layout engine running but never render it. */
 .crepe-root .milkdown-slash-menu {
-  max-height: 260px;
-  width: 210px;
-  overflow-y: auto;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
-  background: rgba(16, 19, 25, 0.98);
-  padding: 3px;
+  display: none !important;
 }
 
-.crepe-root .milkdown-slash-menu .slash-group-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 2px 6px;
-  opacity: 0.55;
+.editor-menu-panel::-webkit-scrollbar {
+  width: 6px;
+}
+.editor-menu-panel::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
 }
 
-.crepe-root .milkdown-slash-menu .slash-item {
-  border-radius: 5px;
-  padding: 3px 8px;
-  gap: 6px;
-  min-height: 24px;
-  font-size: 12px;
+.editor-menu-item-selected {
+  background: rgba(120, 150, 220, 0.18) !important;
 }
 
-.crepe-root .milkdown-slash-menu .slash-item .icon {
-  width: 16px;
-  height: 16px;
-}
-
-.crepe-root .milkdown-slash-menu .slash-item.active,
-.crepe-root .milkdown-slash-menu .slash-item:hover {
-  background: rgba(255, 255, 255, 0.08);
+.editor-menu-item-selected .editor-menu-item-icon {
+  color: #9db4e8 !important;
 }
 
 /* --- Selection toolbar (bold/underline/…) minimal --- */
@@ -222,6 +235,31 @@ body::before {
   border-right: 1px solid rgba(255, 255, 255, 0.07);
   background: rgba(16, 16, 16, 0.6);
   height: 100%;
+}
+
+/* --- Extensions list: compact frosted-glass chips --- */
+
+.plugin-chip {
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+  cursor: default;
+}
+
+.plugin-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  flex: 0 0 auto;
+}
+
+.plugin-dot-active {
+  background: #6fd3a2;
+  box-shadow: 0 0 6px rgba(111, 211, 162, 0.5);
 }
 
 .activity-icon {
@@ -847,6 +885,154 @@ html[data-mantine-color-scheme="light"] .task-dot-disconnected {
   border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
+/* --- OpenCode-style message flow (no avatars) --- */
+
+.oc-user {
+  display: flex;
+  justify-content: flex-end;
+  margin: 6px 0;
+  animation: mux-fade-up 220ms ease backwards;
+}
+
+.oc-user-bubble {
+  max-width: min(82%, 64ch);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--v2-bg-layer, rgba(255, 255, 255, 0.07));
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.oc-assistant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 6px 0;
+  width: 100%;
+  animation: mux-fade-up 220ms ease backwards;
+}
+
+.oc-assistant > .md-body {
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #e6e9ef;
+}
+
+/* Tool call rows: wolai-style flat toggles */
+
+.oc-tool,
+.oc-reasoning {
+  width: 100%;
+  min-width: 0;
+}
+
+.oc-tool-trigger,
+.oc-reasoning-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #b9c2d0;
+  font-size: 13.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.oc-tool-trigger:hover,
+.oc-reasoning-trigger:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.oc-tool-arrow {
+  display: grid;
+  place-items: center;
+  color: #6b7280;
+  flex: 0 0 auto;
+}
+
+.oc-tool-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.oc-tool-dot-running {
+  background: #f5a742;
+  box-shadow: 0 0 6px rgba(245, 167, 66, 0.6);
+  animation: oc-pulse 1.2s ease-in-out infinite;
+}
+
+.oc-tool-dot-completed {
+  background: #7fd88f;
+}
+
+.oc-tool-dot-error {
+  background: #e06c75;
+}
+
+@keyframes oc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.oc-tool-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.oc-tool-title {
+  color: #8a92a3;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.oc-tool-body {
+  margin: 4px 0 4px 19px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  padding-left: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Reasoning: muted 13px text (wolai toggle style) */
+
+.oc-reasoning-trigger {
+  color: #8a92a3;
+  font-size: 12.5px;
+}
+
+.oc-reasoning-body {
+  margin: 4px 0 2px 19px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  padding-left: 10px;
+}
+
+.oc-reasoning-body .md-body {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #9aa2b2;
+}
+
+.oc-reasoning-body .md-body strong,
+.oc-reasoning-body .md-body b {
+  color: #9aa2b2;
+}
+
 .chat-assistant-body {
   display: flex;
   flex-direction: column;
@@ -1130,9 +1316,9 @@ html[data-mantine-color-scheme="light"] .md-pre {
 /* --- Markdown --- */
 
 .md-body {
-  font-size: 13px;
-  line-height: 1.65;
-  color: #dde2ea;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #e6e9ef;
   word-break: break-word;
 }
 
@@ -1145,53 +1331,66 @@ html[data-mantine-color-scheme="light"] .md-pre {
 }
 
 .md-body p {
-  margin: 4px 0;
+  margin: 6px 0;
 }
 
+/* Headings — wolai style ladder: 28 / 24 / 20 / 16, weight 600 */
 .md-body h1,
 .md-body h2,
 .md-body h3,
 .md-body h4,
 .md-body h5,
 .md-body h6 {
-  margin: 12px 0 4px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.3;
+  margin: 18px 0 6px;
 }
 
 .md-body h1 {
-  font-size: 16px;
+  font-size: 26px;
 }
 
 .md-body h2 {
-  font-size: 15px;
+  font-size: 22px;
 }
 
 .md-body h3 {
+  font-size: 18px;
+}
+
+.md-body h4 {
+  font-size: 16px;
+}
+
+.md-body h5 {
   font-size: 14px;
+}
+
+.md-body h6 {
+  font-size: 13px;
 }
 
 .md-body ul,
 .md-body ol {
-  margin: 4px 0;
-  padding-left: 20px;
+  margin: 6px 0;
+  padding-left: 24px;
 }
 
 .md-body li {
-  margin: 2px 0;
+  margin: 3px 0;
 }
 
 .md-body blockquote {
-  margin: 6px 0;
-  padding: 2px 0 2px 10px;
-  border-left: 2px solid rgba(255, 255, 255, 0.18);
+  margin: 8px 0;
+  padding: 4px 0 4px 12px;
+  border-left: 3px solid rgba(255, 255, 255, 0.16);
   color: #9aa2b2;
 }
 
 .md-body hr {
-  margin: 10px 0;
+  margin: 12px 0;
   border: none;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .md-body a {
@@ -1214,18 +1413,285 @@ html[data-mantine-color-scheme="light"] .md-pre {
 
 .md-pre {
   margin: 6px 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(10, 13, 18, 0.55);
+  padding: 12px;
+  border-radius: 6px;
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 13, 18, 0.7);
   overflow-x: auto;
 }
 
-.md-code-block {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+/* --- wolai-style code block: header bar + code area --- */
+
+.wl-code {
+  margin: 8px 0;
+  border-radius: 8px;
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  overflow: hidden;
+}
+
+.wl-code-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 2px;
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.07);
+  user-select: none;
+}
+
+.wl-code-collapsed .wl-code-bar {
+  border-bottom: none;
+}
+
+.wl-code-toggle {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #8a92a3;
+  cursor: pointer;
+}
+
+.wl-code-toggle:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.wl-code-title {
   font-size: 12px;
-  line-height: 1.55;
+  color: #9aa2b2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wl-code-lang {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+  padding: 0 4px;
+}
+
+.wl-code-copy {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #8a92a3;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.wl-code:hover .wl-code-copy,
+.wl-code-copy:focus-visible {
+  opacity: 1;
+}
+
+.wl-code-copy:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #e6e9ef;
+}
+
+.wl-code-pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: transparent;
+}
+
+.wl-code-body {
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
   color: #c9d2e0;
+}
+
+/* --- Fold / toggle block (wolai-style collapsible) --- */
+
+.wl-fold {
+  margin: 6px 0;
+}
+
+.wl-fold-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #b9c2d0;
+  font-size: 13.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.wl-fold-trigger:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.wl-fold-arrow {
+  display: grid;
+  place-items: center;
+  color: #6b7280;
+  flex: 0 0 auto;
+}
+
+.wl-fold-title {
+  font-weight: 600;
+  color: #d8dee9;
+}
+
+.wl-fold-body {
+  margin: 2px 0 4px 19px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  padding-left: 10px;
+}
+
+html[data-mantine-color-scheme="light"] .wl-fold-title {
+  color: #2a3242;
+}
+
+html[data-mantine-color-scheme="light"] .wl-fold-trigger:hover {
+  background: rgba(30, 40, 60, 0.05);
+}
+
+html[data-mantine-color-scheme="light"] .wl-fold-body {
+  border-left-color: rgba(30, 40, 60, 0.12);
+}
+
+/* --- Note editor (Crepe) code blocks: wolai style --- */
+
+.crepe-root .milkdown .milkdown-code-block {
+  margin: 8px 0;
+  border-radius: 8px;
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  padding: 0;
+  /* No overflow clipping: the language picker dropdown floats above the
+     block and must not be cut off (it is position:absolute z-index 999). */
+  overflow: visible;
+}
+
+.crepe-root .milkdown .milkdown-code-block .tools {
+  border-radius: 7px 7px 0 0;
+}
+
+/* wolai-style tools bar: collapse affordance + language + copy on the right */
+.crepe-root .milkdown .milkdown-code-block .tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.07);
+  min-height: 26px;
+}
+
+.crepe-root .milkdown .milkdown-code-block .tools .language-button {
+  border: none;
+  background: transparent;
+  color: #9aa2b2;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 4px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.crepe-root .milkdown .milkdown-code-block .tools .language-button:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+/* The language picker dropdown floats above the editor surface (Crepe sets
+   position:absolute / z-index:999 itself — keep that, restyle only visuals). */
+.crepe-root .milkdown .milkdown-code-block .language-picker {
+  max-height: 260px;
+}
+
+.crepe-root .milkdown .milkdown-code-block .list-wrapper {
+  width: 200px;
+  border-radius: 10px;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  background: rgba(24, 24, 28, 0.95);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px);
+  overflow: hidden;
+}
+
+.crepe-root .milkdown .milkdown-code-block .language-list {
+  height: 240px;
+}
+
+.crepe-root .milkdown .milkdown-code-block .language-list button {
+  border: none;
+  background: transparent;
+  color: #c9d2e0;
+  font-size: 12px;
+  text-align: left;
+  padding: 4px 10px;
+  cursor: pointer;
+  width: 100%;
+}
+
+.crepe-root .milkdown .milkdown-code-block .language-list button:hover {
+  background: rgba(120, 150, 220, 0.15);
+}
+
+.crepe-root .milkdown .milkdown-code-block .tools .tools-button-group {
+  margin-left: auto;
+}
+
+.crepe-root .milkdown .milkdown-code-block .tools .tools-button-group button {
+  border: none;
+  background: transparent;
+  color: #8a92a3;
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.crepe-root .milkdown .milkdown-code-block:hover .tools .tools-button-group button,
+.crepe-root .milkdown .milkdown-code-block .tools .tools-button-group button:focus-visible {
+  opacity: 1;
+}
+
+.crepe-root .milkdown .milkdown-code-block .tools .tools-button-group button:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #e6e9ef;
+}
+
+/* CodeMirror area blends into the block */
+.crepe-root .milkdown .milkdown-code-block .codemirror-host {
+  padding: 8px 4px 10px;
+}
+
+.crepe-root .milkdown .milkdown-code-block .cm-editor {
+  background: transparent;
+}
+
+.crepe-root .milkdown .milkdown-code-block .cm-content {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 0 8px;
 }
 
 .md-table-wrap {
@@ -1267,6 +1733,67 @@ html[data-mantine-color-scheme="light"] .tool-output {
 html[data-mantine-color-scheme="light"] .tool-input {
   background: rgba(30, 50, 90, 0.06);
   color: #4a5a78;
+}
+
+/* Light-mode adaptations for the wolai-style blocks */
+html[data-mantine-color-scheme="light"] .wl-code {
+  border-color: rgba(30, 40, 60, 0.12);
+  background: rgba(250, 250, 252, 0.9);
+}
+
+html[data-mantine-color-scheme="light"] .wl-code-bar {
+  background: rgba(30, 40, 60, 0.04);
+  border-bottom-color: rgba(30, 40, 60, 0.08);
+}
+
+html[data-mantine-color-scheme="light"] .wl-code-body {
+  color: #2a3242;
+}
+
+html[data-mantine-color-scheme="light"] .oc-assistant > .md-body {
+  color: #1c2230;
+}
+
+html[data-mantine-color-scheme="light"] .wl-code-lang {
+  color: #8a94a6;
+}
+
+html[data-mantine-color-scheme="light"] .oc-tool-name {
+  color: #2a3242;
+}
+
+html[data-mantine-color-scheme="light"] .oc-tool-title {
+  color: #6b7486;
+}
+
+html[data-mantine-color-scheme="light"] .oc-tool-trigger:hover,
+html[data-mantine-color-scheme="light"] .oc-reasoning-trigger:hover {
+  background: rgba(30, 40, 60, 0.05);
+}
+
+html[data-mantine-color-scheme="light"] .oc-reasoning-body .md-body,
+html[data-mantine-color-scheme="light"] .oc-reasoning-body .md-body strong,
+html[data-mantine-color-scheme="light"] .oc-reasoning-body .md-body b {
+  color: #5a6478;
+}
+
+html[data-mantine-color-scheme="light"] .oc-tool-body,
+html[data-mantine-color-scheme="light"] .oc-reasoning-body {
+  border-left-color: rgba(30, 40, 60, 0.12);
+}
+
+html[data-mantine-color-scheme="light"] .crepe-root .milkdown .milkdown-code-block {
+  border-color: rgba(30, 40, 60, 0.12);
+  background: rgba(250, 250, 252, 0.9);
+}
+
+html[data-mantine-color-scheme="light"] .crepe-root .milkdown .milkdown-code-block .tools {
+  background: rgba(30, 40, 60, 0.04);
+  border-bottom-color: rgba(30, 40, 60, 0.08);
+}
+
+html[data-mantine-color-scheme="light"] .crepe-root .milkdown .milkdown-code-block .cm-content {
+  color: #2a3242;
 }
 
 @media (max-width: 768px) {

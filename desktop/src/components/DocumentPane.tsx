@@ -16,6 +16,7 @@ import {
   IconArchiveOff,
   IconChevronDown,
   IconChevronRight,
+  IconDeviceFloppy,
   IconFilePlus,
   IconFileText,
   IconFolder,
@@ -256,7 +257,6 @@ export function DocumentPane() {
   const documentContent = useMuxStore((s) => s.documentContent);
   const documentDirty = useMuxStore((s) => s.documentDirty);
   const documentLoading = useMuxStore((s) => s.documentLoading);
-  const documentSaving = useMuxStore((s) => s.documentSaving);
   const error = useMuxStore((s) => s.error);
   const activeWorkspaceName = useMuxStore((s) => s.activeWorkspaceName);
   const setDocumentContent = useMuxStore((s) => s.setDocumentContent);
@@ -454,69 +454,78 @@ export function DocumentPane() {
             <Text size="xs" fw={700} ff="monospace" truncate>
               {activeDocumentPath}
             </Text>
-            {documentDirty && (
-              <Badge size="xs" variant="light">
-                unsaved
-              </Badge>
-            )}
           </Group>
-          <Group gap={4} wrap="nowrap">
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconFilePlus size={13} />}
-                onClick={() => setNewDocOpen(true)}
-              >
-                New
-              </Button>
-              <Tooltip label="Rename / move">
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconPencil size={13} />}
+          <Group gap={4} wrap="nowrap" className="doc-actions">
+              <Tooltip label="Save document" withArrow>
+                <button
+                  type="button"
+                  className={`icon-btn${documentDirty ? " icon-btn-active" : ""}`}
+                  onClick={() => void saveDocument().catch(() => undefined)}
+                  disabled={!documentDirty}
+                  aria-label="Save document"
+                >
+                  <IconDeviceFloppy size={15} />
+                </button>
+              </Tooltip>
+              <Tooltip label="New document" withArrow>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setNewDocOpen(true)}
+                  aria-label="New document"
+                >
+                  <IconFilePlus size={15} />
+                </button>
+              </Tooltip>
+              <Tooltip label="Rename / move" withArrow>
+                <button
+                  type="button"
+                  className="icon-btn"
                   onClick={() => {
                     setRenamePath(activeDocumentPath);
                     setRenameOpen(true);
                   }}
+                  aria-label="Rename document"
                 >
-                  Rename
-                </Button>
+                  <IconPencil size={15} />
+                </button>
               </Tooltip>
-              <Tooltip label="Archive (excluded from sync)">
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconArchive size={13} />}
-                  loading={documentSaving}
-                  disabled={activeDocumentPath === "index.md"}
+              <Tooltip label="Archive (excluded from sync)" withArrow>
+                <button
+                  type="button"
+                  className="icon-btn"
                   onClick={() => void archiveDocument(activeDocumentPath).catch(() => undefined)}
+                  disabled={activeDocumentPath === "index.md"}
+                  aria-label="Archive document"
                 >
-                  Archive
-                </Button>
+                  <IconArchive size={15} />
+                </button>
               </Tooltip>
-              <Button
-                size="xs"
-                variant={terminalOpen ? "filled" : "light"}
-                leftSection={<IconTerminal2 size={13} />}
-                onClick={() => setTerminalOpen((value) => !value)}
-              >
-                Terminal
-              </Button>
-              <Button
-                size="xs"
-                variant="subtle"
-                color="red"
-                leftSection={<IconTrash size={13} />}
-                loading={documentSaving}
-                disabled={activeDocumentPath === "index.md"}
-                onClick={() => {
-                  if (window.confirm(`Delete "${activeDocumentPath}"?`)) {
-                    void deleteDocument(activeDocumentPath).catch(() => undefined);
-                  }
-                }}
-              >
-                Delete
-              </Button>
+              <Tooltip label="Toggle terminal" withArrow>
+                <button
+                  type="button"
+                  className={`icon-btn${terminalOpen ? " icon-btn-active" : ""}`}
+                  onClick={() => setTerminalOpen((value) => !value)}
+                  aria-label="Toggle terminal"
+                >
+                  <IconTerminal2 size={15} />
+                </button>
+              </Tooltip>
+              <Tooltip label="Delete document" withArrow>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => {
+                    if (window.confirm(`Delete "${activeDocumentPath}"?`)) {
+                      void deleteDocument(activeDocumentPath).catch(() => undefined);
+                    }
+                  }}
+                  disabled={activeDocumentPath === "index.md"}
+                  aria-label="Delete document"
+                >
+                  <IconTrash size={15} />
+                </button>
+              </Tooltip>
             </Group>
           </Group>
 
@@ -530,10 +539,7 @@ export function DocumentPane() {
             key={activeDocumentPath}
             content={documentContent}
             documents={documents}
-            dirty={documentDirty}
-            saving={documentSaving}
             onContentChange={setDocumentContent}
-            onSave={() => void saveDocument().catch(() => undefined)}
           />
 
           {terminalOpen && activeWorkspaceName && (
