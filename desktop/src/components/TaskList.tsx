@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Badge,
-  Button,
   Card,
   Group,
   Stack,
@@ -120,17 +119,19 @@ export function TaskList({ embedded = false, columns = 1 }: { embedded?: boolean
           <Text size="xs" c="dimmed">
             {workspace.tasks.length} tasks
           </Text>
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={<IconFilePlus size={13} />}
-            onClick={() => {
-              setEditing(null);
-              setEditorOpen(true);
-            }}
-          >
-            New task
-          </Button>
+          <Tooltip label="New task" withArrow>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => {
+                setEditing(null);
+                setEditorOpen(true);
+              }}
+              aria-label="New task"
+            >
+              <IconFilePlus size={15} />
+            </button>
+          </Tooltip>
         </Group>
       )}
       </Stack>

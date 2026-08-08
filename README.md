@@ -649,4 +649,7 @@ bun run docs:build
 MuxFleet 目前处于 MVP 原型阶段。近期重点不是增加更多彼此独立的功能，而是完成统一
 Workspace 模型，让笔记、对话和终端真正共享上下文并形成完整工作闭环。
 
-MIT License.
+## License
+
+GNU Affero General Public License v3.0 (AGPL-3.0). 集成自第三方项目的组件及其
+许可证、固定 commit 清单见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

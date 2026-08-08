@@ -4,8 +4,12 @@ import { useMemo, useSyncExternalStore } from "react";
 import { ExtensionManager } from "./registry";
 import { coreManifest } from "./builtin/core/manifest";
 import { activateCore } from "./builtin/core/index";
-import { docStatsManifest, activateDocStats } from "./samples/doc-stats";
-import { snippetsManifest, activateSnippets } from "./samples/snippets";
+import { fontsManifest } from "./builtin/fonts/manifest";
+import { activateFonts } from "./builtin/fonts/index";
+import { siteManifest } from "./builtin/site/manifest";
+import { activateSite } from "./builtin/site/index";
+import { petsManifest } from "./builtin/pets/manifest";
+import { activatePets } from "./builtin/pets/index";
 import { useMuxStore } from "../stores/serverStore";
 import type { PanelDefinition } from "./types";
 
@@ -17,7 +21,10 @@ export type {
   Disposable,
   ExtensionContext,
   ExtensionManifest,
+  ExtensionViewDefinition,
   PanelDefinition,
+  PetDefinition,
+  PetSpec,
   RegisteredPackage,
   SkillDefinition,
   WorkTemplateDefinition,
@@ -40,14 +47,17 @@ export function bootExtensions(): void {
       manifest: coreManifest,
       activate: activateCore,
     });
-    // Sample extensions demonstrating the contribution points (E0).
     extensionManager.addPackage({
-      manifest: docStatsManifest,
-      activate: activateDocStats,
+      manifest: fontsManifest,
+      activate: activateFonts,
     });
     extensionManager.addPackage({
-      manifest: snippetsManifest,
-      activate: activateSnippets,
+      manifest: siteManifest,
+      activate: activateSite,
+    });
+    extensionManager.addPackage({
+      manifest: petsManifest,
+      activate: activatePets,
     });
   } catch (error) {
     // Core failing to boot must never take down the app shell.

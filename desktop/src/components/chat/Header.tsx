@@ -16,6 +16,12 @@ export function ChatHeader({
   models,
   modelId,
   onModelChange,
+  agents,
+  agentName,
+  onAgentChange,
+  variant,
+  variants,
+  onVariantChange,
 }: ChatHeaderData) {
   return (
     <Group className="chat-header" justify="space-between" wrap="wrap" gap="xs">
@@ -60,6 +66,22 @@ export function ChatHeader({
             </Tooltip>
           </>
         )}
+        {provider === "opencode" && agents.length > 0 && (
+          <Select
+            size="xs"
+            w={130}
+            value={agentName || null}
+            onChange={(value) => value && onAgentChange(value)}
+            data={agents.map((agent) => ({
+              value: agent.name,
+              label: agent.name,
+              description: agent.description ?? agent.mode,
+            }))}
+            placeholder="Agent"
+            searchable
+            aria-label="OpenCode agent"
+          />
+        )}
         {models.length > 0 && (
           <Select
             size="xs"
@@ -70,6 +92,16 @@ export function ChatHeader({
             placeholder="Model"
             searchable
             aria-label="Model"
+          />
+        )}
+        {provider === "opencode" && variants.length > 0 && (
+          <Select
+            size="xs"
+            w={100}
+            value={variant || "default"}
+            onChange={(value) => value && onVariantChange(value)}
+            data={variants.map((value) => ({ value, label: value === "default" ? "Default" : value }))}
+            aria-label="Model variant"
           />
         )}
         {provider === "codex" && (

@@ -76,7 +76,7 @@ export interface ChatMessage {
   reasoning?: boolean;
 }
 
-export type SidebarView = "explorer" | "favorites" | "plugins";
+export type SidebarView = "explorer" | "plugins";
 
 export interface SyncSettings {
   syncToken: string;
@@ -89,21 +89,20 @@ export interface SyncSettings {
   aiModel: string;
   /** Key source: "env" / "opencode" / "settings". Never persisted. */
   aiKeySource: string;
-  /** Tasks layout: list1 / list2 / list3 / board. */
+  /** Tasks layout: list1 / list2 / list3. */
   taskView: string;
   /** Panel ids visible in the workspace toolbar; empty = all. */
   enabledPanels: string[];
   /** Pinyin slash shortcuts (actionId -> alias), e.g. fold -> "zd". */
   shortcuts: Record<string, string>;
+  /** SSH server config: alias -> user/port (Settings → Servers). */
+  servers: ServerConfig[];
 }
 
-export interface Favorite {
-  id: string;
-  type: "link" | "repo" | "snippet";
-  title: string;
-  url?: string | null;
-  code?: string | null;
-  created_at: number;
+export interface ServerConfig {
+  name: string;
+  user: string;
+  port: number;
 }
 
 interface MuxState {
@@ -123,6 +122,8 @@ interface MuxState {
   documentLoading: boolean;
   documentSaving: boolean;
   activePanel: WorkspacePanel;
+  /** Extension view opened from the sidebar (e.g. "fonts/font-manager"). */
+  activeExtensionView: string | null;
   previewTaskId: string | null;
   connecting: boolean;
   loadingWorkspace: boolean;
@@ -130,12 +131,12 @@ interface MuxState {
   applying: boolean;
   sync: SyncSettings;
   settingsOpen: boolean;
-  settingsTab: "sync" | "workspace" | "ai" | "panels";
+  settingsTab: "sync" | "workspace" | "ai" | "panels" | "shortcuts" | "servers";
   sidebarView: SidebarView;
   sidebarCollapsed: boolean;
   error: string | null;
   initialize: () => Promise<void>;
-  openSettings: (tab?: "sync" | "workspace" | "ai") => void;
+  openSettings: (tab?: "sync" | "workspace" | "ai" | "panels" | "shortcuts" | "servers") => void;
   closeSettings: () => void;
   setSidebarView: (view: SidebarView) => void;
   toggleSidebar: () => void;
@@ -144,6 +145,7 @@ interface MuxState {
   loadDocument: (path: string) => Promise<void>;
   openDocsHome: () => void;
   setActivePanel: (panel: WorkspacePanel) => void;
+  setExtensionView: (viewId: string | null) => void;
   setDocumentContent: (content: string) => void;
   saveDocument: () => Promise<void>;
   createDocument: (path: string, content?: string) => Promise<void>;
@@ -155,16 +157,12 @@ interface MuxState {
   addTask: (taskName: string, host: string, command: string) => Promise<void>;
   updateTask: (task: WorkspaceTask) => Promise<void>;
   removeTask: (taskId: string) => Promise<void>;
-  favorites: Favorite[];
-  loadFavorites: () => Promise<void>;
-  addFavorite: (kind: Favorite["type"], title: string, url?: string, code?: string) => Promise<void>;
-  updateFavorite: (favorite: Favorite) => Promise<void>;
-  deleteFavorite: (id: string) => Promise<void>;
   setWorkspaceYaml: (yaml: string) => void;
   setPreviewTaskId: (taskId: string | null) => void;
   saveWorkspace: () => Promise<void>;
   createWorkspace: (name: string) => Promise<void>;
   deleteWorkspace: (name: string) => Promise<void>;
+  renameWorkspace: (name: string, newName: string) => Promise<void>;
   connectAll: () => Promise<void>;
   refresh: () => Promise<void>;
   applyWorkspace: () => Promise<void>;
@@ -198,7 +196,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
   documentLoading: false,
   documentSaving: false,
   activePanel: "core/tasks",
-  favorites: [],
+  activeExtensionView: null,
   previewTaskId: null,
   connecting: false,
   loadingWorkspace: false,
@@ -217,6 +215,7 @@ export const useMuxStore = create<MuxState>((set, get) => ({
     taskView: "list1",
     enabledPanels: [],
     shortcuts: {},
+    servers: [],
   },
   settingsOpen: false,
   settingsTab: "sync",
@@ -276,7 +275,6 @@ export const useMuxStore = create<MuxState>((set, get) => ({
       });
       await get().loadDocuments(name);
       await get().refreshArchived();
-      await get().loadFavorites();
     } catch (error) {
       set({ error: messageOf(error) });
       throw error;
@@ -351,6 +349,8 @@ export const useMuxStore = create<MuxState>((set, get) => ({
   },
 
   setActivePanel: (activePanel) => set({ activePanel }),
+
+  setExtensionView: (activeExtensionView) => set({ activeExtensionView }),
 
   setDocumentContent: (documentContent) => set({ documentContent, documentDirty: true, error: null }),
 
@@ -574,76 +574,6 @@ export const useMuxStore = create<MuxState>((set, get) => ({
     }
   },
 
-  loadFavorites: async () => {
-    const { activeWorkspaceName } = get();
-    if (!activeWorkspaceName) return;
-    try {
-      const favorites = (await invoke<Favorite[]>("list_favorites", {
-        name: activeWorkspaceName,
-      })) ?? [];
-      set({ favorites });
-    } catch (error) {
-      set({ error: messageOf(error) });
-    }
-  },
-
-  addFavorite: async (kind, title, url, code) => {
-    const { activeWorkspaceName } = get();
-    if (!activeWorkspaceName) return;
-    set({ saving: true, error: null });
-    try {
-      const favorites = (await invoke<Favorite[]>("add_favorite", {
-        name: activeWorkspaceName,
-        kind,
-        title,
-        url: url ?? null,
-        code: code ?? null,
-      })) ?? [];
-      set({ favorites });
-    } catch (error) {
-      set({ error: messageOf(error) });
-      throw error;
-    } finally {
-      set({ saving: false });
-    }
-  },
-
-  updateFavorite: async (favorite) => {
-    const { activeWorkspaceName } = get();
-    if (!activeWorkspaceName) return;
-    set({ saving: true, error: null });
-    try {
-      const favorites = (await invoke<Favorite[]>("update_favorite", {
-        name: activeWorkspaceName,
-        favorite,
-      })) ?? [];
-      set({ favorites });
-    } catch (error) {
-      set({ error: messageOf(error) });
-      throw error;
-    } finally {
-      set({ saving: false });
-    }
-  },
-
-  deleteFavorite: async (id) => {
-    const { activeWorkspaceName } = get();
-    if (!activeWorkspaceName) return;
-    set({ saving: true, error: null });
-    try {
-      const favorites = (await invoke<Favorite[]>("delete_favorite", {
-        name: activeWorkspaceName,
-        id,
-      })) ?? [];
-      set({ favorites });
-    } catch (error) {
-      set({ error: messageOf(error) });
-      throw error;
-    } finally {
-      set({ saving: false });
-    }
-  },
-
   setWorkspaceYaml: (workspaceYaml) => set({ workspaceYaml, workspaceDirty: true, error: null }),
 
   setPreviewTaskId: (previewTaskId) => set({ previewTaskId }),
@@ -725,6 +655,23 @@ export const useMuxStore = create<MuxState>((set, get) => ({
             previewTaskId: null,
           });
         }
+      }
+    } catch (error) {
+      set({ error: messageOf(error) });
+      throw error;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  renameWorkspace: async (name, newName) => {
+    set({ saving: true, error: null });
+    try {
+      await invoke("rename_workspace", { name, newName });
+      const workspaces = (await invoke<string[]>("list_workspaces")) ?? [];
+      set({ workspaces });
+      if (get().activeWorkspaceName === name) {
+        await get().loadWorkspace(newName);
       }
     } catch (error) {
       set({ error: messageOf(error) });

@@ -26,6 +26,7 @@ import {
   IconCloudUpload,
   IconLayoutDashboard,
   IconKeyboard,
+  IconServer,
   IconPlugConnected,
   IconTrash,
   IconX,
@@ -35,7 +36,7 @@ import { extensionManager } from "../extensions";
 import { DEFAULT_ALIASES } from "./editor/editorMenu";
 import { SYNC_URL } from "../lib/sync";
 
-export type SettingsTab = "sync" | "workspace" | "ai" | "panels" | "shortcuts";
+export type SettingsTab = "sync" | "workspace" | "ai" | "panels" | "shortcuts" | "servers";
 
 interface SettingsModalProps {
   opened: boolean;
@@ -137,6 +138,21 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
     value: sync.shortcuts?.[id] ?? "",
   }));
 
+  const updateServer = (index: number, patch: Partial<{ name: string; user: string; port: number }>) => {
+    const next = sync.servers.map((server, i) => (i === index ? { ...server, ...patch } : server));
+    void run(() => saveSyncSettings({ servers: next }));
+  };
+
+  const removeServer = (index: number) => {
+    const next = sync.servers.filter((_, i) => i !== index);
+    void run(() => saveSyncSettings({ servers: next }));
+  };
+
+  const addServer = () => {
+    const next = [...sync.servers, { name: "", user: "", port: 22 }];
+    void run(() => saveSyncSettings({ servers: next }));
+  };
+
   return (
     <Modal opened={opened} onClose={onClose} title="Settings" size="lg" radius="md" centered>
       <SegmentedControl
@@ -151,6 +167,7 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
           { label: "AI", value: "ai" },
           { label: "Panels", value: "panels" },
           { label: "Shortcuts", value: "shortcuts" },
+          { label: "Servers", value: "servers" },
         ]}
       />
 
@@ -314,11 +331,10 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
                     { label: "Single", value: "list1" },
                     { label: "Two columns", value: "list2" },
                     { label: "Three columns", value: "list3" },
-                    { label: "Board", value: "board" },
                   ]}
                 />
                 <Text size="xs" c="dimmed" mt={4}>
-                  Board view lets you drag tasks between host columns to regroup.
+                  Choose how terminal tasks are laid out in the Tasks panel.
                 </Text>
               </Card>
               <Textarea
@@ -506,6 +522,82 @@ export function SettingsModal({ opened, onClose, initialTab = "sync" }: Settings
                   />
                 </Group>
               ))}
+            </Stack>
+          </Card>
+        </Stack>
+      )}
+
+      {tab === "servers" && (
+        <Stack gap="md">
+          <Card withBorder radius="md" padding="sm">
+            <Group justify="space-between" mb={4}>
+              <Group gap="xs">
+                <IconServer size={16} />
+                <Text size="sm" fw={600}>
+                  SSH servers
+                </Text>
+              </Group>
+              <Badge size="sm" variant="light">
+                {sync.servers.length} configured
+              </Badge>
+            </Group>
+            <Text size="xs" c="dimmed" mb="sm">
+              配置远程服务器的 SSH 别名、用户名和端口。Workspace YAML 中
+              <Text component="span" ff="monospace" c="inherit"> host </Text>
+              字段填写这里的别名即可连接（用户/端口可选，默认用 ~/.ssh/config）。
+            </Text>
+            <Stack gap={6}>
+              {sync.servers.map((server, index) => (
+                <Group key={server.name} gap="xs" wrap="nowrap">
+                  <TextInput
+                    size="xs"
+                    style={{ flex: 1 }}
+                    placeholder="host 别名 (如 10.16.46.75)"
+                    value={server.name}
+                    onChange={(event) => void updateServer(index, { name: event.currentTarget.value })}
+                    aria-label={`Server alias ${index + 1}`}
+                  />
+                  <TextInput
+                    size="xs"
+                    w={110}
+                    placeholder="user"
+                    value={server.user}
+                    onChange={(event) => void updateServer(index, { user: event.currentTarget.value })}
+                    aria-label={`Server user ${index + 1}`}
+                  />
+                  <TextInput
+                    size="xs"
+                    w={80}
+                    placeholder="22"
+                    value={String(server.port || "")}
+                    onChange={(event) =>
+                      void updateServer(index, { port: Number(event.currentTarget.value) || 22 })
+                    }
+                    aria-label={`Server port ${index + 1}`}
+                  />
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => void removeServer(index)}
+                    aria-label={`Remove server ${server.name}`}
+                  >
+                    <IconTrash size={14} />
+                  </button>
+                </Group>
+              ))}
+              {sync.servers.length === 0 && (
+                <Text size="xs" c="dimmed">
+                  No servers configured yet.
+                </Text>
+              )}
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconServer size={13} />}
+                onClick={() => void addServer()}
+              >
+                Add server
+              </Button>
             </Stack>
           </Card>
         </Stack>

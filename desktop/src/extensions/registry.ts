@@ -9,7 +9,9 @@ import type {
   Disposable,
   ExtensionContext,
   ExtensionManifest,
+  ExtensionViewDefinition,
   PanelDefinition,
+  PetDefinition,
   RegisteredPackage,
   SkillDefinition,
   WorkTemplateDefinition,
@@ -33,11 +35,13 @@ export class ExtensionManager {
   private readonly activators = new Map<string, (context: ExtensionContext) => Disposable | void>();
 
   private readonly panels = new Map<string, PanelDefinition>();
+  private readonly views = new Map<string, ExtensionViewDefinition & { packageId: string }>();
   private readonly commands = new Map<string, CommandDefinition>();
   private readonly skills = new Map<string, SkillDefinition>();
   private readonly blocks = new Map<string, BlockDefinition>();
   private readonly workTypes = new Map<string, WorkTypeDefinition>();
   private readonly workTemplates = new Map<string, WorkTemplateDefinition>();
+  private readonly pets = new Map<string, PetDefinition>();
 
   private readonly listeners = new Set<() => void>();
   private version = 0;
@@ -155,6 +159,10 @@ export class ExtensionManager {
       panels: {
         register: (def) => registerIn(this.panels, qualify(def)),
       },
+      views: {
+        register: (def) =>
+          registerIn(this.views, { ...qualify(def), packageId: id }),
+      },
       commands: {
         register: (def) =>
           registerIn(this.commands, {
@@ -174,6 +182,9 @@ export class ExtensionManager {
       workTemplates: {
         register: (def) => registerIn(this.workTemplates, qualify(def)),
       },
+      pets: {
+        register: (def) => registerIn(this.pets, qualify(def)),
+      },
     };
   }
 
@@ -187,6 +198,15 @@ export class ExtensionManager {
 
   getPanel(id: string): PanelDefinition | undefined {
     return this.panels.get(id);
+  }
+
+  /** Extension interfaces openable from the sidebar Extensions list. */
+  listViews(): (ExtensionViewDefinition & { packageId: string })[] {
+    return [...this.views.values()];
+  }
+
+  getView(id: string): (ExtensionViewDefinition & { packageId: string }) | undefined {
+    return this.views.get(id);
   }
 
   listCommands(): CommandDefinition[] {
@@ -207,6 +227,14 @@ export class ExtensionManager {
 
   listWorkTemplates(): WorkTemplateDefinition[] {
     return [...this.workTemplates.values()];
+  }
+
+  listPets(): PetDefinition[] {
+    return [...this.pets.values()];
+  }
+
+  getPet(id: string): PetDefinition | undefined {
+    return this.pets.get(id);
   }
 
   /** Run a registered command; errors propagate to the caller (e.g. the palette). */

@@ -188,6 +188,8 @@ export function buildEditorActions(ctx: Ctx): EditorMenuAction[] {
     textAction("date", "Today's date", DATE_ICON, "MuxFleet", today()),
     textAction("tag", "Tag", TAG_ICON, "MuxFleet", "#"),
     // Fold block (renders as a collapsible section in both editor & renderer)
-    textAction("fold", "Fold / Toggle", FOLD_ICON, "MuxFleet", "```muxfleet-fold 折叠块标题\n折叠块内容\n```\n"),
+    // Title goes on the FIRST code line — the info string is dropped by
+    // react-markdown, so putting it there made the fold body empty.
+    textAction("fold", "Fold / Toggle", FOLD_ICON, "MuxFleet", "```muxfleet-fold\n折叠块标题\n折叠块内容\n```\n"),
   ];
 }

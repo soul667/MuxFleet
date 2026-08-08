@@ -25,8 +25,8 @@ import {
 } from "@tabler/icons-react";
 import { useMuxStore } from "../stores/serverStore";
 import { usePanelsFor } from "../extensions";
+import { extensionManager } from "../extensions";
 import { CommandPalette } from "./CommandPalette";
-import { BoardView } from "./BoardView";
 import { TaskList } from "./TaskList";
 
 export function WorkspacePane() {
@@ -35,7 +35,9 @@ export function WorkspacePane() {
   const activeWorkspaceName = useMuxStore((s) => s.activeWorkspaceName);
   const workspaces = useMuxStore((s) => s.workspaces);
   const activePanel = useMuxStore((s) => s.activePanel);
+  const activeExtensionView = useMuxStore((s) => s.activeExtensionView);
   const setActivePanel = useMuxStore((s) => s.setActivePanel);
+  const setExtensionView = useMuxStore((s) => s.setExtensionView);
   const taskView = useMuxStore((s) => s.sync.taskView);
   const openSettings = useMuxStore((s) => s.openSettings);
   const loadWorkspace = useMuxStore((s) => s.loadWorkspace);
@@ -78,6 +80,8 @@ export function WorkspacePane() {
   const active =
     panels.find((panel) => panel.id === activePanel)?.id ?? panels[0]?.id ?? "";
   const ActiveComponent = panels.find((panel) => panel.id === active)?.component;
+  const activeView = activeExtensionView ? extensionManager.getView(activeExtensionView) : undefined;
+  const ActiveViewComponent = activeView?.component;
 
   return (
     <Stack gap={0} className="ws-root" style={{ flex: 1, minHeight: 0 }}>
@@ -117,7 +121,10 @@ export function WorkspacePane() {
             <SegmentedControl
               size="xs"
               value={active}
-              onChange={(value) => setActivePanel(value)}
+              onChange={(value) => {
+                setActivePanel(value);
+                setExtensionView(null);
+              }}
               data={panels.map((panel) => ({ label: panel.title, value: panel.id }))}
             />
           )}
@@ -167,15 +174,28 @@ export function WorkspacePane() {
       </Group>
 
       <div className="ws-content">
-        {active === "core/tasks" ? (
-          taskView === "board" ? (
-            <BoardView key={workspace.name} />
-          ) : (
-            <TaskList
-              key={workspace.name}
-              columns={taskView === "list3" ? 3 : taskView === "list2" ? 2 : 1}
-            />
-          )
+        {ActiveViewComponent && activeView ? (
+          <div className="ws-extension-view" style={{ height: "100%" }}>
+            <Group gap={8} px="sm" py={6} wrap="nowrap">
+              <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                {activeView.packageId} · {activeView.title}
+              </Text>
+              <div style={{ flex: 1 }} />
+              <Button
+                size="compact-xs"
+                variant="subtle"
+                onClick={() => setExtensionView(null)}
+              >
+                Back to workspace
+              </Button>
+            </Group>
+            <ActiveViewComponent key={activeView.id} workspaceName={workspace.name} />
+          </div>
+        ) : active === "core/tasks" ? (
+          <TaskList
+            key={workspace.name}
+            columns={taskView === "list3" ? 3 : taskView === "list2" ? 2 : 1}
+          />
         ) : ActiveComponent ? (
           <ActiveComponent key={workspace.name} workspaceName={workspace.name} />
         ) : (

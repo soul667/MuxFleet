@@ -13,17 +13,14 @@ export const coreManifest: ExtensionManifest = {
   activationEvents: ["*"],
   contributes: {
     panels: [
-      { id: "tasks", title: "Tasks" },
       { id: "docs", title: "Docs" },
-      { id: "board", title: "Board" },
-      { id: "favorites", title: "Favorites" },
       { id: "chat", title: "Chat" },
+      { id: "tasks", title: "Tasks" },
     ],
     commands: [
-      { id: "open-tasks", title: "Open Tasks", category: "View" },
       { id: "open-docs", title: "Open Docs", category: "View" },
-      { id: "open-board", title: "Open Board", category: "View" },
       { id: "open-chat", title: "Open Chat", category: "View" },
+      { id: "open-tasks", title: "Open Tasks", category: "View" },
     ],
     blocks: [{ id: "work-embed", title: "Work Embed", markdown: "muxfleet-work" }],
     workTypes: [{ id: "terminal.task", title: "Terminal Task" }],

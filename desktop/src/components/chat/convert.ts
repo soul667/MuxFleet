@@ -47,6 +47,67 @@ function toolName(value: OpenCodePart["tool"]): string | undefined {
   return value?.name ?? value?.title;
 }
 
+/** Build assistant-ui thread messages from raw OpenCode messages, grouping all
+    parts of one message (reasoning + text + tool calls) into a single bubble —
+    the same layout opencode's own client uses. */
+export function convertOpenCodeThread(raw: OpenCodeMessage[]): ThreadMessageLike[] {
+  const out: ThreadMessageLike[] = [];
+  for (const item of raw) {
+    const role = item.info.role === "user" ? "user" : "assistant";
+    if (role === "user") {
+      const text = item.parts
+        .filter((part) => part.type === "text")
+        .map((part) => part.text ?? "")
+        .join("\n")
+        .trim();
+      if (text) {
+        out.push({
+          id: `oc-u-${out.length}-${item.info.id}`,
+          role: "user",
+          content: [{ type: "text", text }],
+        });
+      }
+      continue;
+    }
+    const content: Array<
+      | { type: "text"; text: string }
+      | { type: "reasoning"; text: string }
+      | {
+          type: "tool-call";
+          toolCallId: string;
+          toolName: string;
+          argsText: string;
+          result?: string;
+          isError?: boolean;
+        }
+    > = [];
+    for (const part of item.parts) {
+      if (part.type === "reasoning" && part.text) {
+        content.push({ type: "reasoning", text: part.text });
+      } else if (part.type === "text" && part.text) {
+        content.push({ type: "text", text: part.text });
+      } else if (part.type === "tool") {
+        const name = toolName(part.tool);
+        const state = part.state ?? {};
+        const output =
+          state.error ?? (typeof state.output === "string" ? state.output : formatToolInput(state.output));
+        content.push({
+          type: "tool-call",
+          toolCallId: typeof part.callID === "string" ? part.callID : `tool-${content.length}`,
+          toolName: name ?? "tool",
+          argsText: formatToolInput(state.input),
+          result: output || undefined,
+          isError: state.status === "error",
+        });
+      }
+    }
+    if (content.length > 0) {
+      out.push({ id: `oc-a-${out.length}-${item.info.id}`, role: "assistant", content });
+    }
+  }
+  return out;
+}
+
 export function convertOpenCodeMessages(raw: OpenCodeMessage[]): ChatMessage[] {
   const messages: ChatMessage[] = [];
   for (const item of raw) {

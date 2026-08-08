@@ -436,6 +436,21 @@ pub fn delete_workspace(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Move a workspace's document directory to a new name.
+pub fn rename_workspace(name: &str, new_name: &str) -> Result<(), String> {
+    let from = workspace_docs_dir(name)?;
+    let to = workspace_docs_dir(new_name)?;
+    if from == to || !from.exists() {
+        return Ok(());
+    }
+    if to.exists() {
+        return Err(format!("document directory `{}` already exists", to.display()));
+    }
+    std::fs::rename(&from, &to)
+        .map_err(|e| format!("failed to rename documents: {e}"))?;
+    Ok(())
+}
+
 pub fn export(name: &str) -> Result<Vec<Document>, String> {
     let summaries = list(name)?;
     summaries

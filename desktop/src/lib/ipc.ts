@@ -29,6 +29,26 @@ interface MockDoc {
   archived?: boolean;
 }
 
+interface MockWorkspace {
+  version: number;
+  name: string;
+  type: string;
+  tasks: { id: string; name: string; host: string; cwd: string; command: string; autostart: boolean }[];
+}
+
+const MOCK_WORKSPACES: Record<string, MockWorkspace> = {
+  "r2s2r": {
+    version: 1,
+    name: "r2s2r",
+    type: "tasks",
+    tasks: [
+      { id: "train", name: "Train", host: "a6000", cwd: "~", command: "uv run python train.py", autostart: true },
+      { id: "gpu", name: "GPU Monitor", host: "a6000", cwd: "~", command: "nvtop", autostart: true },
+    ],
+  },
+  "opencode-chat": { version: 1, name: "opencode-chat", type: "chat", tasks: [] },
+};
+
 const MOCK: Record<string, Record<string, MockDoc>> = {
   "r2s2r": {
     "index.md": {
@@ -52,15 +72,6 @@ const MOCK: Record<string, Record<string, MockDoc>> = {
     },
   },
 };
-
-const MOCK_FAVORITES: Record<
-  string,
-  { id: string; type: string; title: string; url?: string | null; code?: string | null; created_at: number }[]
-> = {};
-
-function mockFavorites(workspace: string) {
-  return (MOCK_FAVORITES[workspace] ??= []);
-}
 
 const MOCK_CHAT: Record<string, unknown[]> = {
   "opencode-chat": [
@@ -209,16 +220,42 @@ function mockLinks(workspace: string) {
   return edges;
 }
 
+const MOCK_FONT_CATALOG: string = JSON.stringify({
+  familyMetadataList: [
+    "Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Nunito",
+    "Work Sans", "Space Grotesk", "Manrope", "Sora", "Outfit", "Lexend",
+    "Public Sans", "Barlow", "Archivo", "Figtree", "DM Sans", "Karla",
+    "IBM Plex Sans", "Source Sans 3", "Ubuntu", "Raleway", "Poppins",
+    "JetBrains Mono", "Fira Code", "Source Code Pro", "IBM Plex Mono",
+    "Space Mono", "Chivo Mono", "Geist Mono", "Noto Sans Mono",
+    "Noto Sans SC", "Noto Serif SC", "Ma Shan Zheng", "ZCOOL QingKe HuangYou",
+    "Lora", "Merriweather", "PT Serif", "Playfair Display", "Crimson Pro",
+    "IBM Plex Serif", "Libre Baskerville",
+  ].map((family, index) => ({
+    family,
+    category: index % 5 === 0 ? "Monospace" : index % 3 === 0 ? "Serif" : "Sans Serif",
+    subsets: ["latin"],
+    fonts: index % 4 === 0 ? { "400": {}, "700": {} } : { "400": {}, "700": {}, "400i": {} },
+  })),
+});
+
 function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
   const workspace = String(args?.name ?? "");
   const docs = MOCK[workspace] ?? {};
   switch (command) {
+    case "fetch_url":
+      return MOCK_FONT_CATALOG;
     case "list_workspaces":
-      return Object.keys(MOCK);
-    case "list_servers":
-      return ["local"];
+      return Object.keys(MOCK_WORKSPACES);
+    case "list_servers": {
+      const hosts = new Set<string>(["local"]);
+      for (const ws of Object.values(MOCK_WORKSPACES)) {
+        for (const task of ws.tasks) hosts.add(task.host);
+      }
+      return [...hosts];
+    }
     case "get_settings":
-      return { syncToken: "", syncEnabled: true, lastSyncAt: null, lastSyncError: null, aiEnabled: false, aiBaseUrl: "", aiApiKey: "", aiModel: "", aiKeySource: "", taskView: "list1", enabledPanels: [], shortcuts: {} };
+      return { syncToken: "", syncEnabled: true, lastSyncAt: null, lastSyncError: null, aiEnabled: false, aiBaseUrl: "", aiApiKey: "", aiModel: "", aiKeySource: "", taskView: "list1", enabledPanels: [], shortcuts: {}, servers: [] };
     case "save_settings":
       return args?.settings;
     case "connect_all":
@@ -226,23 +263,69 @@ function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
     case "snapshot":
       return [];
     case "load_workspace": {
-      const yaml = `version: 1\nname: ${workspace}\n${workspace === "opencode-chat" ? "type: chat\n" : ""}tasks: []\n`;
-      return {
-        fileName: workspace,
-        workspace: {
-          version: 1,
-          name: workspace,
-          type: workspace === "opencode-chat" ? "chat" : "tasks",
-          tasks: workspace === "r2s2r" ? [{ id: "train", name: "Train", host: "local", cwd: "~", command: "echo hi", autostart: true }] : [],
-        },
-        yaml,
-      };
+      const ws = MOCK_WORKSPACES[workspace] ?? { version: 1, name: workspace, type: "tasks", tasks: [] };
+      const yaml = `version: 1\nname: ${workspace}\n${ws.type === "chat" ? "type: chat\n" : ""}tasks:\n${ws.tasks
+        .map(
+          (task) =>
+            `  - id: ${task.id}\n    name: ${task.name}\n    host: ${task.host}\n    cwd: ${task.cwd}\n    command: ${task.command}\n    autostart: ${task.autostart}`,
+        )
+        .join("\n")}\n`;
+      return { fileName: workspace, workspace: ws, yaml };
     }
-    case "save_workspace":
-    case "create_workspace":
-      return { fileName: workspace, workspace: { version: 1, name: workspace, type: "tasks", tasks: [] }, yaml: "" };
-    case "add_task":
-      return { fileName: workspace, workspace: { version: 1, name: workspace, type: "tasks", tasks: [] }, yaml: "" };
+    case "save_workspace": {
+      const ws = MOCK_WORKSPACES[workspace] ?? { version: 1, name: workspace, type: "tasks", tasks: [] };
+      return { fileName: workspace, workspace: ws, yaml: String(args?.yaml ?? "") };
+    }
+    case "create_workspace": {
+      const ws: MockWorkspace = { version: 1, name: workspace, type: "tasks", tasks: [] };
+      MOCK_WORKSPACES[workspace] = ws;
+      return { fileName: workspace, workspace: ws, yaml: "" };
+    }
+    case "delete_workspace": {
+      delete MOCK_WORKSPACES[workspace];
+      return undefined;
+    }
+    case "rename_workspace": {
+      const newName = String(args?.newName ?? "");
+      const ws = MOCK_WORKSPACES[workspace];
+      if (ws) {
+        MOCK_WORKSPACES[newName] = { ...ws, name: newName };
+        delete MOCK_WORKSPACES[workspace];
+      }
+      return undefined;
+    }
+    case "add_task": {
+      const ws = MOCK_WORKSPACES[workspace] ?? { version: 1, name: workspace, type: "tasks", tasks: [] };
+      const taskName = String(args?.taskName ?? "");
+      const id = taskName.toLowerCase().replace(/[^a-z0-9_-]/g, "-") || `task-${ws.tasks.length + 1}`;
+      ws.tasks.push({
+        id,
+        name: taskName,
+        host: String(args?.host ?? "local"),
+        cwd: "~",
+        command: String(args?.command ?? ""),
+        autostart: false,
+      });
+      MOCK_WORKSPACES[workspace] = ws;
+      return { fileName: workspace, workspace: ws, yaml: "" };
+    }
+    case "update_task": {
+      const ws = MOCK_WORKSPACES[workspace] ?? { version: 1, name: workspace, type: "tasks", tasks: [] };
+      const task = args?.task as { id: string } | undefined;
+      if (task) {
+        const index = ws.tasks.findIndex((item) => item.id === task.id);
+        if (index >= 0) ws.tasks[index] = { ...ws.tasks[index], ...task };
+      }
+      MOCK_WORKSPACES[workspace] = ws;
+      return { fileName: workspace, workspace: ws, yaml: "" };
+    }
+    case "remove_task": {
+      const ws = MOCK_WORKSPACES[workspace] ?? { version: 1, name: workspace, type: "tasks", tasks: [] };
+      const taskId = String(args?.taskId ?? "");
+      ws.tasks = ws.tasks.filter((item) => item.id !== taskId);
+      MOCK_WORKSPACES[workspace] = ws;
+      return { fileName: workspace, workspace: ws, yaml: "" };
+    }
     case "list_documents":
       return mockSummaries(workspace);
     case "list_archived_documents":
@@ -312,36 +395,6 @@ function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
       const list = (MOCK_CHAT[workspace] ??= []);
       list.push({ role: args?.role, content: args?.content, meta: args?.meta ?? null, created_at: String(Date.now() / 1000) });
       return list;
-    }
-    case "list_favorites":
-      return mockFavorites(workspace);
-    case "add_favorite": {
-      const list = mockFavorites(workspace);
-      list.push({
-        id: `fav-${list.length + 1}`,
-        type: String(args?.kind ?? "link"),
-        title: String(args?.title ?? ""),
-        url: typeof args?.url === "string" ? args.url : null,
-        code: typeof args?.code === "string" ? args.code : null,
-        created_at: Date.now() / 1000,
-      });
-      return list;
-    }
-    case "update_favorite": {
-      const fav = args?.favorite as { id: string } | undefined;
-      if (fav) {
-        const list = mockFavorites(workspace);
-        const index = list.findIndex((item) => item.id === fav.id);
-        if (index >= 0) list[index] = { ...list[index], ...fav };
-      }
-      return mockFavorites(workspace);
-    }
-    case "delete_favorite": {
-      const id = String(args?.id ?? "");
-      const list = mockFavorites(workspace);
-      const next = list.filter((item) => item.id !== id);
-      MOCK_FAVORITES[workspace] = next;
-      return next;
     }
     case "codex_status":
       return { available: true, model: "gpt-5.1-codex", provider: "codex" };

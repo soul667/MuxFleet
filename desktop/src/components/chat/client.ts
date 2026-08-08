@@ -2,7 +2,7 @@
 // the /global/event SSE stream used for live updates.
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-import type { ModelOption, OpenCodeMessage, OpenCodeSession } from "./types";
+import type { ModelOption, OpenCodeAgent, OpenCodeMessage, OpenCodeSession } from "./types";
 
 export const OPENCODE_URL = "http://127.0.0.1:37665";
 const OPENCODE_USER = "opencode";
@@ -22,17 +22,23 @@ async function fetchOpenCode(
   init: RequestInit = {},
   timeoutMs = OPENCODE_TIMEOUT_MS,
 ): Promise<Response> {
-  const controller = timeoutMs > 0 ? new AbortController() : undefined;
-  const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : undefined;
-  try {
-    return await httpFetch(`${OPENCODE_URL}${path}`, {
-      ...init,
-      headers: { Authorization: opencodeAuth(), ...(init.headers ?? {}) },
-      signal: controller?.signal,
-    });
-  } finally {
-    if (timer !== undefined) window.clearTimeout(timer);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = timeoutMs > 0 ? new AbortController() : undefined;
+    const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : undefined;
+    try {
+      return await httpFetch(`${OPENCODE_URL}${path}`, {
+        ...init,
+        headers: { Authorization: opencodeAuth(), ...(init.headers ?? {}) },
+        signal: controller?.signal,
+      });
+    } catch (error) {
+      if (attempt === 1 || (error instanceof DOMException && error.name === "AbortError")) throw error;
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+    } finally {
+      if (timer !== undefined) window.clearTimeout(timer);
+    }
   }
+  throw new Error("OpenCode request failed");
 }
 
 export const opencodeClient = {
@@ -55,22 +61,60 @@ export const opencodeClient = {
     const response = await fetchOpenCode("/config/providers");
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = (await response.json()) as {
-      providers?: { id?: string; models?: { id?: string; name?: string }[] }[];
+      providers?: Record<string, { id?: string; models?: unknown }> | { id?: string; models?: unknown }[];
       default?: Record<string, string>;
     };
     const options: ModelOption[] = [];
-    for (const providerConfig of data.providers ?? []) {
-      for (const model of providerConfig.models ?? []) {
-        if (!model.id) continue;
+    const seen = new Set<string>();
+    // `providers` may be an array or an object keyed by provider id depending
+    // on the server version; normalize both into a list.
+    const providerList = Array.isArray(data.providers)
+      ? data.providers
+      : Object.values(data.providers ?? {});
+    for (const providerConfig of providerList) {
+      if (!providerConfig || typeof providerConfig !== "object") continue;
+      const models = providerConfig.models;
+      // `models` can be an object keyed by model id, an array, or even an
+      // object whose own entries are the models; normalize into a list.
+      let modelList: unknown[];
+      if (Array.isArray(models)) {
+        modelList = models;
+      } else if (models && typeof models === "object") {
+        modelList = Object.values(models as Record<string, unknown>);
+      } else {
+        modelList = [];
+      }
+      for (const model of modelList) {
+        if (!model || typeof model !== "object") continue;
+        const modelValue = model as { id?: string; name?: string; variants?: Record<string, unknown> | string[] };
+        const id = modelValue.id;
+        if (!id) continue;
+        // The same model id can appear under several providers; Mantine
+        // Select requires unique values.
+        const value = providerConfig.id ? `${providerConfig.id}/${id}` : id;
+        if (seen.has(value)) continue;
+        seen.add(value);
         options.push({
-          value: model.id,
-          label: model.name || model.id,
+          value,
+          modelID: id,
+          label: modelValue.name || id,
           providerID: providerConfig.id,
+          variants: Array.isArray(modelValue.variants)
+            ? modelValue.variants
+            : Object.keys(modelValue.variants ?? {}),
         });
       }
     }
     const defaultModel = options.length > 0 ? Object.values(data.default ?? {})[0] : undefined;
     return { options, defaultModel };
+  },
+
+  async listAgents(): Promise<OpenCodeAgent[]> {
+    const response = await fetchOpenCode("/agent");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const agents = (await response.json()) as OpenCodeAgent[] | Record<string, OpenCodeAgent>;
+    const list = Array.isArray(agents) ? agents : Object.values(agents ?? {});
+    return list.filter((agent) => agent && !agent.hidden);
   },
 
   async listMessages(sessionId: string): Promise<OpenCodeMessage[]> {
@@ -81,11 +125,26 @@ export const opencodeClient = {
     return (await response.json()) as OpenCodeMessage[];
   },
 
-  async prompt(sessionId: string, text: string, model?: { id: string; providerID?: string }) {
+  async prompt(
+    sessionId: string,
+    text: string,
+    options?: { agent?: string; modelID?: string; providerID?: string; variant?: string },
+  ) {
+    const model = options?.modelID
+      ? {
+          modelID: options.modelID,
+          providerID: options.providerID,
+          ...(options.variant ? { variant: options.variant } : {}),
+        }
+      : undefined;
     const response = await fetchOpenCode(`/session/${encodeURIComponent(sessionId)}/prompt_async`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ parts: [{ type: "text", text }], model }),
+      body: JSON.stringify({
+        parts: [{ type: "text", text }],
+        ...(options?.agent ? { agent: options.agent } : {}),
+        ...(model ? { model } : {}),
+      }),
     });
     if (!response.ok) {
       const responseText = await response.text();

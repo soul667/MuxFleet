@@ -5,14 +5,51 @@ from __future__ import annotations
 from typing import Any
 
 from . import PROTOCOL_VERSION, __version__
+from .codex_app import (
+    method_codex_app_call,
+    method_codex_app_connect,
+    method_codex_app_disconnect,
+    method_codex_app_poll,
+    method_codex_app_respond,
+    method_codex_app_status,
+)
+from .opencode import (
+    method_codex_status,
+    method_codex_turn,
+    method_opencode_agents,
+    method_opencode_messages,
+    method_opencode_models,
+    method_opencode_prompt,
+    method_opencode_session_status,
+    method_opencode_sessions,
+    method_opencode_status,
+)
 from .tmux import Tmux, split_session
 
 
 class Agent:
-    """Stateless handler bound to a Tmux backend."""
+    """Stateless handler bound to a Tmux backend, plus the opencode/codex
+    proxies from .opencode (mixed in as methods)."""
 
     def __init__(self, tmux: Tmux | None = None) -> None:
         self.tmux = tmux or Tmux()
+
+    # opencode / codex proxies (imported from .opencode / .codex_app)
+    method_opencode_status = method_opencode_status
+    method_opencode_sessions = method_opencode_sessions
+    method_opencode_agents = method_opencode_agents
+    method_opencode_messages = method_opencode_messages
+    method_opencode_models = method_opencode_models
+    method_opencode_prompt = method_opencode_prompt
+    method_opencode_session_status = method_opencode_session_status
+    method_codex_status = method_codex_status
+    method_codex_turn = method_codex_turn
+    method_codex_app_status = method_codex_app_status
+    method_codex_app_connect = method_codex_app_connect
+    method_codex_app_call = method_codex_app_call
+    method_codex_app_respond = method_codex_app_respond
+    method_codex_app_poll = method_codex_app_poll
+    method_codex_app_disconnect = method_codex_app_disconnect
 
     def dispatch(self, method: str, params: dict[str, Any]) -> Any:
         fn = getattr(self, f"method_{method}", None)

@@ -26,6 +26,17 @@ pub fn list_servers(_state: State<AppState>) -> Result<Vec<String>, String> {
 #[tauri::command]
 pub fn connect_all(state: State<AppState>) -> Result<Vec<Value>, String> {
     let hosts = workspace::saved_hosts()?;
+    // Settings → Servers provides user/port overrides per alias.
+    let servers: std::collections::HashMap<String, crate::settings::ServerConfig> =
+        crate::settings::load()
+            .map(|settings| {
+                settings
+                    .servers
+                    .into_iter()
+                    .map(|server| (server.name.clone(), server))
+                    .collect()
+            })
+            .unwrap_or_default();
     let registry = state.agents.clone();
     let (tx, rx) = std::sync::mpsc::channel::<(String, Result<(), String>)>();
 
@@ -36,8 +47,11 @@ pub fn connect_all(state: State<AppState>) -> Result<Vec<Value>, String> {
         let command = if alias == "local" {
             agent::local_agent_command()
         } else {
+            let server = servers.get(&alias);
             agent::ssh_control_argv(
                 &alias,
+                server.map(|s| s.user.as_str()),
+                server.map(|s| s.port),
                 &agent::ssh_agent_command("git+https://github.com/soul667/MuxFleet", "main"),
             )
         };
@@ -102,6 +116,27 @@ pub fn create_workspace(name: String) -> Result<Value, String> {
 pub fn delete_workspace(name: String) -> Result<(), String> {
     workspace::delete(&name)?;
     crate::docs::delete_workspace(&name)
+}
+
+/// Rename a workspace: move the YAML file and its docs directory.
+#[tauri::command]
+pub fn rename_workspace(name: String, new_name: String) -> Result<(), String> {
+    let safe_new = workspace::sanitize(&new_name);
+    if safe_new.is_empty() {
+        return Err("workspace name cannot be empty".into());
+    }
+    let from = workspace::workspace_path(&name)?;
+    let to = workspace::workspace_path(&safe_new)?;
+    if to.exists() && from != to {
+        return Err(format!("workspace `{safe_new}` already exists"));
+    }
+    if from.exists() {
+        std::fs::rename(&from, &to)
+            .map_err(|e| format!("failed to rename workspace file: {e}"))?;
+    }
+    crate::docs::rename_workspace(&name, &safe_new)?;
+    crate::chat::rename(&name, &safe_new)?;
+    Ok(())
 }
 
 /// Ask each configured host for its managed tmux snapshot.
@@ -183,6 +218,20 @@ pub async fn stop_task(app: AppHandle, server: String, session: String) -> Resul
     let state = app.state::<AppState>();
     let registry = state.agents.lock().unwrap();
     registry.call(&server, "kill_task", json!({"session": session}))
+}
+
+/// Generic call into the remote agent (tmux methods, plus the opencode/codex
+/// proxies so the chat can use the server's own opencode server and codex).
+#[tauri::command]
+pub async fn agent_call(
+    app: AppHandle,
+    server: String,
+    method: String,
+    params: Value,
+) -> Result<Value, String> {
+    let state = app.state::<AppState>();
+    let registry = state.agents.lock().unwrap();
+    registry.call(&server, &method, params)
 }
 
 #[tauri::command]
@@ -430,33 +479,255 @@ pub fn codex_abort(app: AppHandle, name: String) -> Result<(), String> {
     Ok(())
 }
 
+// ── Codex app-server (Happy-style bidirectional client) ───────────────────
+
+fn codex_binary_or_err() -> Result<String, String> {
+    crate::codex_app_server::codex_binary()
+        .ok_or_else(|| "codex CLI not found (app-server requires codex >= 0.100)".to_string())
+}
+
+/// Start (or reuse) the app-server connection for a workspace and open a
+/// new thread. A session/run is created in the local store so events stream
+/// into `sessions/events` for replay.
 #[tauri::command]
-pub fn list_favorites(name: String) -> Result<Vec<crate::favorites::Favorite>, String> {
-    crate::favorites::list(&name)
+pub async fn codex_app_start(
+    app: AppHandle,
+    workspace: String,
+    model: Option<String>,
+    cwd: Option<String>,
+) -> Result<Value, String> {
+    let binary = codex_binary_or_err()?;
+    let client = app.state::<AppState>().codex_app.client(&workspace);
+    let binary = binary.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        client.connect(&binary)?;
+        let thread_id = client.start_thread(model.as_deref(), cwd.as_deref().unwrap_or("."))?;
+
+        let state_guard = app.state::<AppState>();
+        let store = state_guard.store.lock().unwrap();
+        let run_id = crate::sessions::start_run(&store, &workspace, None, "chat", "codex-app-server", model.as_deref().unwrap_or("default"))
+            .map_err(|e| e.to_string())?;
+        let session_id = store
+            .get_run(&run_id)
+            .map_err(|e| e.to_string())?
+            .map(|r| r.session_id)
+            .unwrap_or_default();
+        drop(store);
+        drop(state_guard);
+        client.bind_session(&session_id, &run_id);
+        client.set_sink(crate::codex_app_server::EventSink::new(
+            |_, _| {},
+            |_, _, _, _| {},
+        ));
+
+        Ok(json!({
+            "threadId": thread_id,
+            "sessionId": session_id,
+            "runId": run_id,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn add_favorite(
-    name: String,
-    kind: String,
-    title: String,
-    url: Option<String>,
-    code: Option<String>,
-) -> Result<Vec<crate::favorites::Favorite>, String> {
-    crate::favorites::add(&name, &kind, &title, url.as_deref(), code.as_deref())
+pub async fn codex_app_resume(
+    app: AppHandle,
+    workspace: String,
+    thread_id: String,
+    model: Option<String>,
+) -> Result<Value, String> {
+    let binary = codex_binary_or_err()?;
+    let client = app.state::<AppState>().codex_app.client(&workspace);
+    tauri::async_runtime::spawn_blocking(move || {
+        client.connect(&binary)?;
+        let id = client.resume_thread(&thread_id, model.as_deref(), ".")?;
+        Ok(json!({ "threadId": id }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn update_favorite(
-    name: String,
-    favorite: crate::favorites::Favorite,
-) -> Result<Vec<crate::favorites::Favorite>, String> {
-    crate::favorites::update(&name, favorite)
+pub async fn codex_app_fork(
+    app: AppHandle,
+    workspace: String,
+    thread_id: String,
+    model: Option<String>,
+) -> Result<Value, String> {
+    let binary = codex_binary_or_err()?;
+    let client = app.state::<AppState>().codex_app.client(&workspace);
+    tauri::async_runtime::spawn_blocking(move || {
+        client.connect(&binary)?;
+        let id = client.fork_thread(&thread_id, model.as_deref(), ".")?;
+        Ok(json!({ "threadId": id }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn delete_favorite(name: String, id: String) -> Result<Vec<crate::favorites::Favorite>, String> {
-    crate::favorites::delete(&name, &id)
+pub async fn codex_app_rollback(
+    app: AppHandle,
+    workspace: String,
+    thread_id: String,
+    num_turns: i64,
+) -> Result<Value, String> {
+    let client = app.state::<AppState>().codex_app.client(&workspace);
+    tauri::async_runtime::spawn_blocking(move || {
+        client.rollback_thread(&thread_id, num_turns)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn codex_app_read(
+    app: AppHandle,
+    workspace: String,
+    thread_id: String,
+) -> Result<Value, String> {
+    let client = app.state::<AppState>().codex_app.client(&workspace);
+    tauri::async_runtime::spawn_blocking(move || client.read_thread(&thread_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Send a user message as a new turn on the workspace's current thread,
+/// streaming `codex/event/*` notifications and approval requests over the
+/// Tauri channel. Returns when the turn completes (task_complete).
+#[tauri::command]
+pub async fn codex_app_send(
+    app: AppHandle,
+    workspace: String,
+    message: String,
+    model: Option<String>,
+    on_event: tauri::ipc::Channel<Value>,
+) -> Result<Value, String> {
+    let binary = codex_binary_or_err()?;
+    let client = app.state::<AppState>().codex_app.client(&workspace);
+    let app_for_persist = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        client.connect(&binary)?;
+        if client.thread_id().is_none() {
+            let _ = client.start_thread(model.as_deref(), ".")?;
+            let state_guard = app.state::<AppState>();
+            let store = state_guard.store.lock().unwrap();
+            let run_id = crate::sessions::start_run(&store, &workspace, None, "chat", "codex-app-server", model.as_deref().unwrap_or("default"))
+                .map_err(|e| e.to_string())?;
+            let session_id = store
+                .get_run(&run_id)
+                .map_err(|e| e.to_string())?
+                .map(|r| r.session_id)
+                .unwrap_or_default();
+            drop(store);
+            drop(state_guard);
+            client.bind_session(&session_id, &run_id);
+        }
+        let channel = on_event;
+        client.set_sink(crate::codex_app_server::EventSink::new(
+            move |kind, payload| {
+                let _ = channel.send(json!({ "kind": kind, "payload": payload }));
+            },
+            move |session_id, run_id, kind, payload| {
+                if let Some(state) = app_for_persist.try_state::<AppState>() {
+                    let store = state.store.lock().unwrap();
+                    let _ = crate::sessions::append_event(&store, session_id, run_id, kind, payload);
+                }
+            },
+        ));
+        let _ = client.send_turn(&message, model.as_deref(), None)?;
+        let aborted = client.wait_for_turn_completion();
+        Ok(json!({ "aborted": aborted, "threadId": client.thread_id() }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn codex_app_interrupt(app: AppHandle, workspace: String) -> Result<(), String> {
+    let client = app.state::<AppState>().codex_app.client(&workspace);
+    tauri::async_runtime::spawn_blocking(move || client.interrupt_turn())
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Answer a server→client approval request. `decision` uses the wire format
+/// the server expects (accept / acceptForSession / decline / cancel).
+#[tauri::command]
+pub async fn codex_app_approve(
+    app: AppHandle,
+    workspace: String,
+    request_id: u64,
+    decision: String,
+) -> Result<(), String> {
+    let client = app.state::<AppState>().codex_app.client(&workspace);
+    tauri::async_runtime::spawn_blocking(move || {
+        client.respond(request_id, json!({ "decision": decision }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// ── Remote codex app-server (via the muxfleet-agent stdio channel) ─────────
+
+/// Forward a JSON-RPC call to the codex app-server running on a remote
+/// host (through the agent's stdio channel).
+#[tauri::command]
+pub async fn codex_app_remote_call(
+    app: AppHandle,
+    server: String,
+    method: String,
+    params: Value,
+) -> Result<Value, String> {
+    let state = app.state::<AppState>();
+    let registry = state.agents.lock().unwrap();
+    registry.call(
+        &server,
+        "codex_app_call",
+        json!({ "method": method, "params": params, "timeout": 30 }),
+    )
+}
+
+/// Pull buffered codex app-server events (turns, tool output, approvals)
+/// from a remote host after the given sequence number.
+#[tauri::command]
+pub async fn codex_app_remote_poll(
+    app: AppHandle,
+    server: String,
+    after_seq: u64,
+) -> Result<Value, String> {
+    let state = app.state::<AppState>();
+    let registry = state.agents.lock().unwrap();
+    registry.call(
+        &server,
+        "codex_app_poll",
+        json!({ "after_seq": after_seq }),
+    )
+}
+
+/// Answer a remote codex approval request.
+#[tauri::command]
+pub async fn codex_app_remote_approve(
+    app: AppHandle,
+    server: String,
+    request_id: u64,
+    decision: String,
+) -> Result<Value, String> {
+    let state = app.state::<AppState>();
+    let registry = state.agents.lock().unwrap();
+    registry.call(
+        &server,
+        "codex_app_respond",
+        json!({ "request_id": request_id, "result": { "decision": decision } }),
+    )
+}
+
+#[tauri::command]
+pub async fn codex_app_remote_connect(app: AppHandle, server: String) -> Result<Value, String> {
+    let state = app.state::<AppState>();
+    let registry = state.agents.lock().unwrap();
+    registry.call(&server, "codex_app_connect", json!({}))
 }
 
 #[tauri::command]
@@ -482,4 +753,35 @@ pub fn append_chat(
         },
     )?;
     crate::chat::load(&name)
+}
+
+/// Server-side fetch for resources the webview cannot reach due to CORS
+/// (e.g. the Google Fonts catalog metadata). Restricted to allowlisted URLs
+/// and capped in size.
+#[tauri::command]
+pub async fn fetch_url(url: String) -> Result<String, String> {
+    const MAX_BYTES: usize = 8 * 1024 * 1024;
+    const ALLOWED_PREFIXES: [&str; 1] = ["https://fonts.google.com/metadata/fonts"];
+
+    if !ALLOWED_PREFIXES.iter().any(|prefix| url.starts_with(prefix)) {
+        return Err(format!("blocked URL: {url}"));
+    }
+
+    let client = tauri_plugin_http::reqwest::Client::builder()
+        .user_agent("MuxFleet/0.1 (font catalog)")
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    let bytes = response.bytes().await.map_err(|error| error.to_string())?;
+    if bytes.len() > MAX_BYTES {
+        return Err("response too large".into());
+    }
+    String::from_utf8(bytes.to_vec()).map_err(|error| error.to_string())
 }

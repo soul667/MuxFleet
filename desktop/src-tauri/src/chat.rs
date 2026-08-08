@@ -84,6 +84,20 @@ pub fn now() -> String {
         .unwrap_or_else(|_| "0".into())
 }
 
+/// Rename a workspace's chat log file.
+pub fn rename(name: &str, new_name: &str) -> Result<(), String> {
+    let from = chat_path(name);
+    let to = chat_path(new_name);
+    if from == to || !from.exists() {
+        return Ok(());
+    }
+    if to.exists() {
+        return Err(format!("chat log `{}` already exists", to.display()));
+    }
+    std::fs::rename(&from, &to).map_err(|e| format!("failed to rename chat log: {e}"))?;
+    Ok(())
+}
+
 /// Seed a demo conversation so the chat workspace shows the GUI flow on
 /// first launch. No-op when the session file already exists.
 pub fn ensure_demo(name: &str) -> Result<(), String> {

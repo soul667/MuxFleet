@@ -1,17 +1,17 @@
 pub mod agent;
 pub mod chat;
 pub mod codex;
+pub mod codex_app_server;
 pub mod commands;
 pub mod docs;
-pub mod favorites;
 pub mod pty;
+pub mod sessions;
 pub mod settings;
 pub mod ssh;
 pub mod store;
 pub mod workspace;
 
 use std::sync::{Arc, Mutex};
-use tauri::Manager;
 
 /// Shared application state handed to Tauri commands.
 pub struct AppState {
@@ -19,6 +19,7 @@ pub struct AppState {
     pub agents: Arc<Mutex<agent::AgentRegistry>>,
     pub ptys: Mutex<pty::PtyRegistry>,
     pub codex: Mutex<codex::CodexRegistry>,
+    pub codex_app: codex_app_server::AppServerRegistry,
 }
 
 #[cfg(test)]
@@ -43,6 +44,7 @@ pub fn run() {
             agents: Arc::new(Mutex::new(agent::AgentRegistry::default())),
             ptys: Mutex::new(pty::PtyRegistry::default()),
             codex: Mutex::new(codex::CodexRegistry::default()),
+            codex_app: codex_app_server::AppServerRegistry::default(),
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_servers,
@@ -52,6 +54,7 @@ pub fn run() {
             commands::save_workspace,
             commands::create_workspace,
             commands::delete_workspace,
+            commands::rename_workspace,
             commands::apply_workspace,
             commands::snapshot,
             commands::start_task,
@@ -79,15 +82,25 @@ pub fn run() {
             commands::export_markdown,
             commands::replace_markdown,
             commands::add_task,
-            commands::list_favorites,
-            commands::add_favorite,
-            commands::update_favorite,
-            commands::delete_favorite,
             commands::codex_status,
             commands::codex_turn,
             commands::codex_abort,
+            commands::codex_app_start,
+            commands::codex_app_resume,
+            commands::codex_app_fork,
+            commands::codex_app_rollback,
+            commands::codex_app_read,
+            commands::codex_app_send,
+            commands::codex_app_interrupt,
+            commands::codex_app_approve,
+            commands::codex_app_remote_call,
+            commands::codex_app_remote_poll,
+            commands::codex_app_remote_approve,
+            commands::codex_app_remote_connect,
+            commands::agent_call,
             commands::load_chat,
             commands::append_chat,
+            commands::fetch_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MuxFleet");

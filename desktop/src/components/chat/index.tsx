@@ -8,16 +8,18 @@ import {
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
 import { Text } from "@mantine/core";
+import type { ThreadMessageLike } from "@assistant-ui/react";
 import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "../../lib/ipc";
 import type { ChatMessage } from "../../stores/serverStore";
 import { useMuxStore } from "../../stores/serverStore";
 import { opencodeClient } from "./client";
-import { convertOpenCodeMessages, toUiMessages } from "./convert";
+import { aiChat } from "./ai";
+import { convertOpenCodeMessages, convertOpenCodeThread, toUiMessages } from "./convert";
 import { ChatHeader } from "./Header";
 import { MessageView } from "./MessageView";
 import { Composer } from "./Composer";
-import type { ChatPaneProps, ModelOption, OpenCodeSession, Provider, StreamState } from "./types";
+import type { ChatPaneProps, ModelOption, OpenCodeAgent, OpenCodeSession, Provider, StreamState } from "./types";
 
 const MENTION_RE = /\[\[doc:([^|\]]+)\|([^\]]+)\]\]/g;
 
@@ -36,12 +38,16 @@ export function ChatPane({ name }: ChatPaneProps) {
   });
   const [provider, setProvider] = useState<Provider>("local");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [uiThread, setUiThread] = useState<ThreadMessageLike[]>([]);
   const [stream, setStream] = useState<StreamState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sessions, setSessions] = useState<OpenCodeSession[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [modelId, setModelId] = useState<string>("");
+  const [agents, setAgents] = useState<OpenCodeAgent[]>([]);
+  const [agentName, setAgentName] = useState("");
+  const [variant, setVariant] = useState("default");
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState("");
   const [mentionOpen, setMentionOpen] = useState(false);
@@ -82,6 +88,24 @@ export function ChatPane({ name }: ChatPaneProps) {
     return [];
   }, []);
 
+  const selectSession = useCallback(
+    (id: string | null) => {
+      setSessionId(id);
+      const session = sessions.find((item) => item.id === id);
+      if (!session) return;
+      if (session.agent) setAgentName(session.agent);
+      const sessionModel = session.model?.modelID ?? session.model?.id;
+      if (sessionModel) {
+        const matched = models.find(
+          (option) => option.modelID === sessionModel && option.providerID === session.model?.providerID,
+        );
+        if (matched) setModelId(matched.value);
+      }
+      setVariant(session.model?.variant ?? "default");
+    },
+    [models, sessions],
+  );
+
   const loadModels = useCallback(async () => {
     try {
       const { options, defaultModel } = await opencodeClient.listModels();
@@ -95,12 +119,35 @@ export function ChatPane({ name }: ChatPaneProps) {
     }
   }, [modelId]);
 
+  const loadAgents = useCallback(async () => {
+    try {
+      const list = await opencodeClient.listAgents();
+      setAgents(list);
+      if (!agentName && list.length > 0) {
+        const preferred = list.find((agent) => agent.name === "build") ?? list[0];
+        setAgentName(preferred.name);
+        if (!modelId && preferred.model?.modelID) {
+          const matched = models.find(
+            (option) =>
+              option.modelID === preferred.model?.modelID &&
+              option.providerID === preferred.model?.providerID,
+          );
+          if (matched) setModelId(matched.value);
+        }
+        setVariant(preferred.variant ?? "default");
+      }
+    } catch (e) {
+      setError(`opencode agents: ${String(e)}`);
+    }
+  }, [agentName, modelId, models]);
+
   useEffect(() => {
     if (detected.opencode) {
       void loadSessions();
       void loadModels();
+      void loadAgents();
     }
-  }, [detected.opencode, loadSessions, loadModels]);
+  }, [detected.opencode, loadSessions, loadModels, loadAgents]);
 
   const loadMessages = useCallback(
     async (id: string): Promise<ChatMessage[] | null> => {
@@ -108,6 +155,9 @@ export function ChatPane({ name }: ChatPaneProps) {
         const raw = await opencodeClient.listMessages(id);
         const converted = convertOpenCodeMessages(raw);
         setMessages(converted);
+        // Build the aggregated bubble layout (thinking + text + tool calls in
+        // one assistant message) straight from the raw OpenCode messages.
+        setUiThread(convertOpenCodeThread(raw));
         return converted;
       } catch (e) {
         setError(`opencode: ${String(e)}`);
@@ -121,6 +171,7 @@ export function ChatPane({ name }: ChatPaneProps) {
     try {
       const loaded = await invoke<ChatMessage[]>("load_chat", { name });
       setMessages(loaded);
+      setUiThread([]);
     } catch (e) {
       setError(String(e));
     }
@@ -130,6 +181,17 @@ export function ChatPane({ name }: ChatPaneProps) {
     if (provider === "opencode" && sessionId) void loadMessages(sessionId);
     else if (provider !== "opencode") void reloadLocal();
   }, [provider, sessionId, name, loadMessages, reloadLocal]);
+
+  useEffect(() => {
+    const openFavorite = (event: Event) => {
+      const session = (event as CustomEvent<{ sessionId?: string }>).detail?.sessionId;
+      if (!session) return;
+      setProvider("opencode");
+      selectSession(session);
+    };
+    window.addEventListener("muxfleet:open-chat", openFavorite);
+    return () => window.removeEventListener("muxfleet:open-chat", openFavorite);
+  }, [selectSession]);
 
   // --- opencode streaming via SSE + fallback polling ---
   useEffect(() => {
@@ -156,13 +218,17 @@ export function ChatPane({ name }: ChatPaneProps) {
     setSending(true);
     pendingRef.current = true;
     try {
-      const model = modelId
-        ? {
-            id: modelId,
-            providerID: models.find((option) => option.value === modelId)?.providerID,
-          }
-        : undefined;
-      await opencodeClient.prompt(sessionId, text, model);
+      const selectedModel = models.find((option) => option.value === modelId);
+      await opencodeClient.prompt(sessionId, text, {
+        ...(agentName ? { agent: agentName } : {}),
+        ...(selectedModel
+          ? {
+              modelID: selectedModel.modelID,
+              providerID: selectedModel.providerID,
+              ...(variant !== "default" ? { variant } : {}),
+            }
+          : {}),
+      });
       // Live updates come over /global/event; poll as a safety net.
       for (let attempt = 0; attempt < 240 && pendingRef.current; attempt += 1) {
         await new Promise((resolve) => window.setTimeout(resolve, 1500));
@@ -351,6 +417,33 @@ export function ChatPane({ name }: ChatPaneProps) {
           meta: null,
         });
         setMessages(updated);
+        // Local provider: reply through the configured AI endpoint so the
+        // conversation is actually interactive, not read-only.
+        setSending(true);
+        pendingRef.current = true;
+        try {
+          const reply = await aiChat(
+            {
+              baseUrl: useMuxStore.getState().sync.aiBaseUrl,
+              apiKey: useMuxStore.getState().sync.aiApiKey,
+              model: useMuxStore.getState().sync.aiModel,
+            },
+            updated,
+            prompt,
+          );
+          const withReply = await invoke<ChatMessage[]>("append_chat", {
+            name,
+            role: "assistant",
+            content: reply,
+            meta: "ai",
+          });
+          setMessages(withReply);
+        } catch (e) {
+          setError(String(e));
+        } finally {
+          pendingRef.current = false;
+          setSending(false);
+        }
       } catch (e) {
         setError(String(e));
       }
@@ -381,10 +474,10 @@ export function ChatPane({ name }: ChatPaneProps) {
     [documents, mentionQuery],
   );
 
-  const uiMessages = useMemo(
-    () => toUiMessages(messages, stream, sending),
-    [messages, stream, sending],
-  );
+  const uiMessages = useMemo(() => {
+    if (provider === "opencode") return uiThread;
+    return toUiMessages(messages, stream, sending);
+  }, [provider, uiThread, messages, stream, sending]);
 
   const runtime = useExternalStoreRuntime({
     messages: uiMessages,
@@ -396,6 +489,25 @@ export function ChatPane({ name }: ChatPaneProps) {
   });
 
   const activeSession = sessions.find((session) => session.id === sessionId);
+  const selectedModel = models.find((model) => model.value === modelId);
+  const variants = [
+    "default",
+    ...(selectedModel?.variants ?? []),
+  ].filter((value, index, values) => values.indexOf(value) === index);
+
+  const changeAgent = (nextAgentName: string) => {
+    setAgentName(nextAgentName);
+    const agent = agents.find((item) => item.name === nextAgentName);
+    if (!agent) return;
+    const matched = models.find(
+      (option) =>
+        option.modelID === agent.model?.modelID && option.providerID === agent.model?.providerID,
+    );
+    if (matched) setModelId(matched.value);
+    setVariant(agent.variant ?? "default");
+  };
+
+  const visibleSessions = sessions;
 
   return (
     <div className="chat-pane chat-root">
@@ -404,13 +516,19 @@ export function ChatPane({ name }: ChatPaneProps) {
         provider={provider}
         detected={detected}
         onProviderChange={setProvider}
-        sessions={sessions}
+        sessions={visibleSessions}
         sessionId={sessionId}
-        onSessionChange={(value) => setSessionId(value)}
+        onSessionChange={selectSession}
         onRefreshSessions={() => void loadSessions()}
         models={models}
         modelId={modelId}
         onModelChange={setModelId}
+        agents={agents}
+        agentName={agentName}
+        onAgentChange={changeAgent}
+        variant={variant}
+        variants={variants}
+        onVariantChange={setVariant}
       />
 
       <AssistantRuntimeProvider runtime={runtime}>
@@ -447,7 +565,7 @@ export function ChatPane({ name }: ChatPaneProps) {
       )}
       <Text size="xs" c="dimmed" px="sm" pb={6}>
         {provider === "opencode"
-          ? `opencode session ${activeSession?.title ?? sessionId ?? "—"} · ${modelId || "default model"} · streaming via /global/event`
+          ? `opencode session ${activeSession?.title ?? sessionId ?? "—"} · ${agentName || "default agent"} · ${selectedModel?.label ?? "default model"}${variant !== "default" ? ` · ${variant}` : ""} · streaming via /global/event`
           : provider === "codex"
             ? `codex exec --json · ${modelId || "default model"} · streamed live`
             : "local JSONL session"}

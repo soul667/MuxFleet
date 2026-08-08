@@ -86,6 +86,7 @@ function CodeBlock({ language, children }: { language: string; children: ReactNo
   const [copied, setCopied] = useState(false);
   const code = useMemo(() => String(children ?? "").replace(/\n$/, ""), [children]);
   const html = useMemo(() => highlight(code, language), [code, language]);
+  const langLabel = LANG_ALIASES[language] ?? language;
 
   const copy = async () => {
     try {
@@ -99,7 +100,7 @@ function CodeBlock({ language, children }: { language: string; children: ReactNo
 
   return (
     <div className={`wl-code${collapsed ? " wl-code-collapsed" : ""}`} data-language={language}>
-      <div className="wl-code-bar">
+      <div className="wl-code-float">
         <button
           type="button"
           className="wl-code-toggle"
@@ -107,9 +108,9 @@ function CodeBlock({ language, children }: { language: string; children: ReactNo
           aria-expanded={!collapsed}
           aria-label={collapsed ? "Expand code" : "Collapse code"}
         >
-          {collapsed ? <IconChevronRight size={13} /> : <IconChevronDown size={13} />}
+          {collapsed ? <IconChevronRight size={12} /> : <IconChevronDown size={12} />}
         </button>
-        <span className="wl-code-lang">{language}</span>
+        <span className="wl-code-lang">{langLabel}</span>
         <button
           type="button"
           className="wl-code-copy"
@@ -117,7 +118,7 @@ function CodeBlock({ language, children }: { language: string; children: ReactNo
           aria-label="Copy code"
           title="Copy"
         >
-          {copied ? <IconCheck size={13} /> : <IconCopy size={13} />}
+          {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
         </button>
       </div>
       {!collapsed && (
@@ -136,14 +137,18 @@ function CodeBlock({ language, children }: { language: string; children: ReactNo
   );
 }
 
-/** Collapsible fold block: first code line is the title, the rest is body
-    markdown. Rendered from ```` ```muxfleet-fold ```` fenced blocks. */
-function FoldBlock({ children }: { children: ReactNode }) {
+/** Collapsible fold block: the title is the first code line, or an inline
+    title written right after the language tag (```` ```muxfleet-fold标题 ````).
+    The rest of the code is markdown body. */
+function FoldBlock({ children, inlineTitle = "" }: { children: ReactNode; inlineTitle?: string }) {
   const [open, setOpen] = useState(false);
   const raw = String(children ?? "").replace(/\n$/, "");
-  const firstLine = raw.split("\n")[0] ?? "";
-  const body = raw.split("\n").slice(1).join("\n").trim();
-  const title = firstLine.trim() || "折叠块";
+  const lines = raw.split("\n");
+  const firstLine = lines[0] ?? "";
+  // If a title was embedded in the language tag, it wins; otherwise the
+  // first code line is the title and the rest is the body.
+  const title = inlineTitle || firstLine.trim() || "折叠块";
+  const body = (inlineTitle ? lines.join("\n") : lines.slice(1).join("\n")).trim();
 
   return (
     <div className="wl-fold">
@@ -178,8 +183,12 @@ export function Markdown({ text }: { text: string }) {
           code: ({ className, children }) => {
             const match = /language-([\w-]+)/.exec(className ?? "");
             if (match) {
-              if (match[1] === "muxfleet-fold") {
-                return <FoldBlock>{children}</FoldBlock>;
+              // Fold blocks: the language tag may be `muxfleet-fold` (title on
+              // the first code line) or `muxfleet-fold折叠块标题` written
+              // inline without a space — both must render as a fold.
+              if (match[1].startsWith("muxfleet-fold")) {
+                const inlineTitle = match[1].slice("muxfleet-fold".length).trim();
+                return <FoldBlock inlineTitle={inlineTitle}>{children}</FoldBlock>;
               }
               return <CodeBlock language={match[1]}>{children}</CodeBlock>;
             }

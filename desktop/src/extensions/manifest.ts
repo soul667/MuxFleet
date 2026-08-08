@@ -89,6 +89,9 @@ function validateContributions(
       "workType",
     ]);
   }
+  if (raw.pets !== undefined) {
+    out.pets = validateObjects(extId, "pets", raw.pets, ["id"]);
+  }
   return out;
 }
 

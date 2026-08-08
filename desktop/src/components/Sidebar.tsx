@@ -6,6 +6,7 @@ import {
   ScrollArea,
   Stack,
   Text,
+  TextInput,
   ThemeIcon,
   Tooltip,
   UnstyledButton,
@@ -21,9 +22,9 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconMoon,
+  IconPencil,
   IconPuzzle,
   IconServer,
-  IconStar,
   IconSun,
   IconTerminal2,
   IconTree,
@@ -34,7 +35,6 @@ import type { SidebarView } from "../stores/serverStore";
 import { useMuxStore } from "../stores/serverStore";
 import { buildDocTree, type DocTreeNode } from "../lib/docTree";
 import { PluginsView } from "./sidebar/PluginsView";
-import { FavoritesView } from "./sidebar/FavoritesView";
 
 function DocTree({
   nodes,
@@ -150,9 +150,36 @@ function ExplorerView({ servers }: { servers: string[] }) {
   const loadDocument = useMuxStore((s) => s.loadDocument);
   const archiveDocument = useMuxStore((s) => s.archiveDocument);
   const deleteDocument = useMuxStore((s) => s.deleteDocument);
+  const deleteWorkspace = useMuxStore((s) => s.deleteWorkspace);
+  const renameWorkspace = useMuxStore((s) => s.renameWorkspace);
   const setPreviewTaskId = useMuxStore((s) => s.setPreviewTaskId);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
 
   const docTree = useMemo(() => buildDocTree(documents), [documents]);
+
+  const startRename = (name: string) => {
+    setRenaming(name);
+    setRenameValue(name);
+  };
+
+  const submitRename = async () => {
+    const target = renaming;
+    const next = renameValue.trim();
+    setRenaming(null);
+    if (!target || !next || next === target) return;
+    await renameWorkspace(target, next).catch(() => undefined);
+  };
+
+  const cancelRename = () => {
+    setRenaming(null);
+    setRenameValue("");
+  };
+
+  const confirmDelete = async (name: string) => {
+    if (!window.confirm(`Delete workspace "${name}"? This removes its YAML file and Markdown docs.`)) return;
+    await deleteWorkspace(name).catch(() => undefined);
+  };
 
   return (
     <ScrollArea>
@@ -164,21 +191,64 @@ function ExplorerView({ servers }: { servers: string[] }) {
           const active = name === activeWorkspaceName;
           return (
             <Stack key={name} gap={2}>
-              <UnstyledButton
-                className={`tree-row ${active ? "tree-row-active" : ""}`}
-                onClick={() => void loadWorkspace(name)}
-              >
-                <Group gap={4} wrap="nowrap">
-                  {active ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
-                  <ThemeIcon size="sm" variant="light" radius="sm">
-                    <IconFolder size={14} />
-                  </ThemeIcon>
-                  <Text size="xs" fw={active ? 700 : 500} truncate>
-                    {name}
-                  </Text>
-                  {active && workspaceDirty && <Badge size="xs" variant="light">*</Badge>}
-                </Group>
-              </UnstyledButton>
+              <Group className={`tree-row ${active ? "tree-row-active" : ""}`} gap={4} wrap="nowrap">
+                {renaming === name ? (
+                  <TextInput
+                    size="xs"
+                    value={renameValue}
+                    onChange={(event) => setRenameValue(event.currentTarget.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") void submitRename();
+                      if (event.key === "Escape") cancelRename();
+                    }}
+                    onBlur={() => void submitRename()}
+                    onClick={(event) => event.stopPropagation()}
+                    aria-label={`Rename workspace ${name} to`}
+                    autoFocus
+                    style={{ flex: 1, minWidth: 0 }}
+                  />
+                ) : (
+                  <UnstyledButton
+                    style={{ flex: 1, minWidth: 0 }}
+                    onClick={() => void loadWorkspace(name)}
+                  >
+                    <Group gap={4} wrap="nowrap">
+                      {active ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+                      <ThemeIcon size="sm" variant="light" radius="sm">
+                        <IconFolder size={14} />
+                      </ThemeIcon>
+                      <Text size="xs" fw={active ? 700 : 500} truncate>
+                        {name}
+                      </Text>
+                      {active && workspaceDirty && <Badge size="xs" variant="light">*</Badge>}
+                    </Group>
+                  </UnstyledButton>
+                )}
+                {renaming !== name && (
+                  <Group gap={2} wrap="nowrap" className="doc-row-actions">
+                    <Tooltip label="Rename workspace" withArrow>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => startRename(name)}
+                        aria-label={`Rename ${name}`}
+                      >
+                        <IconPencil size={12} />
+                      </button>
+                    </Tooltip>
+                    <Tooltip label="Delete workspace" withArrow>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => void confirmDelete(name)}
+                        aria-label={`Delete ${name}`}
+                      >
+                        <IconTrash size={12} />
+                      </button>
+                    </Tooltip>
+                  </Group>
+                )}
+              </Group>
               <Collapse expanded={active} transitionDuration={120}>
                 <Stack gap={1} pl="lg">
                   {workspace?.tasks.map((task) => {
@@ -272,7 +342,6 @@ function ExplorerView({ servers }: { servers: string[] }) {
 
 const ACTIVITY_ITEMS: { view: SidebarView; icon: typeof IconTree; label: string }[] = [
   { view: "explorer", icon: IconTree, label: "Explorer" },
-  { view: "favorites", icon: IconStar, label: "Favorites" },
   { view: "plugins", icon: IconPuzzle, label: "Extensions" },
 ];
 
@@ -324,7 +393,6 @@ export function Sidebar({ servers }: { servers: string[] }) {
       {!sidebarCollapsed && (
         <ScrollArea style={{ flex: 1, minWidth: 0 }}>
           {sidebarView === "explorer" && <ExplorerView servers={servers} />}
-          {sidebarView === "favorites" && <FavoritesView />}
           {sidebarView === "plugins" && <PluginsView />}
         </ScrollArea>
       )}

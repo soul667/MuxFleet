@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Crepe } from "@milkdown/crepe";
-import { editorViewCtx } from "@milkdown/kit/core";
+import { editorViewCtx, schemaCtx } from "@milkdown/kit/core";
 import type { Ctx } from "@milkdown/kit/ctx";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { AIPromptContext, AIProvider } from "@milkdown/crepe/feature/ai";
+import { $inputRule } from "@milkdown/kit/utils";
+import { nodeRule } from "@milkdown/kit/prose";
 import { wikiSuggestFeature, type WikiDocOption } from "../lib/wikiSuggest";
 import { useMuxStore } from "../stores/serverStore";
 import { buildEditorActions, insertTextAtSlash, type EditorMenuAction } from "./editor/editorMenu";
@@ -224,6 +226,21 @@ function CrepeEditor({
       },
     });
     crepe.addFeature(wikiSuggestFeature(() => docsRef.current));
+    // Support the `$$...$$` inline-math form users expect from Notion/wolai,
+    // in addition to Crepe's single-dollar `$...$` rule.
+    crepe.editor.use(
+      $inputRule((ctx) =>
+        nodeRule(
+          /(?:\$\$)([^$]+)(?:\$\$)$/,
+          // Resolve lazily through the schema ctx (the editor view is not
+          // available when the input rule factory runs).
+          ctx.get(schemaCtx).nodes.math_inline,
+          {
+            getAttr: (match) => ({ value: match[1] ?? "" }),
+          },
+        ),
+      ),
+    );
     crepe.on((listener) => {
       listener.markdownUpdated((_ctx, markdown) => {
         if (lastEmittedRef.current === markdown) return;
@@ -244,6 +261,31 @@ function CrepeEditor({
         originalUpdateState(state);
         checkMenu(viewRef.current!);
       };
+
+      // Clicking an inline math node turns it back into its `$...$` source so
+      // the user can edit it in place; the input rules re-render it as a
+      // formula once the closing `$` is typed again.
+      const onMathClick = (event: MouseEvent) => {
+        const target = event.target as HTMLElement;
+        const math = target.closest('[data-type="math_inline"]');
+        if (!math) return;
+        const pos = view.posAtDOM(math, 0);
+        if (pos == null) return;
+        const $pos = view.state.doc.resolve(pos);
+        const node = $pos.nodeAfter;
+        if (!node || node.type.name !== "math_inline") return;
+        const source = `$${node.attrs.value ?? ""}$`;
+        view.dispatch(
+          view.state.tr.replaceWith(pos, pos + node.nodeSize, view.state.schema.text(source)),
+        );
+        view.dispatch(
+          view.state.tr.setSelection(
+            TextSelection.create(view.state.doc, pos + 1, pos + 1 + (node.attrs.value ?? "").length),
+          ),
+        );
+        view.focus();
+      };
+      view.dom.addEventListener("click", onMathClick);
 
       // Take over the block "+" handle (first operation-item). Captured in the
       // capture phase so it runs before Crepe's own Vue handler.

@@ -1,7 +1,25 @@
+@font-face {
+  font-family: "Sarasa Gothic SC";
+  src: url("./assets/fonts/SarasaGothicSC-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sarasa Gothic SC";
+  src: url("./assets/fonts/SarasaGothicSC-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --mux-surface: #121212;
-  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mux-font-ui: "Sarasa Gothic SC", Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mux-font-doc: "Sarasa Gothic SC", Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--mux-font-ui);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -169,10 +187,8 @@ body::before {
    with the system UI stack — much better for CJK text. Must target the
    editor element itself: the theme defines these vars on `.milkdown`. */
 .crepe-root .milkdown {
-  --crepe-font-title: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC",
-    "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  --crepe-font-default: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
-    "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --crepe-font-title: var(--mux-font-ui);
+  --crepe-font-default: var(--mux-font-doc);
   --crepe-font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -1420,101 +1436,115 @@ html[data-mantine-color-scheme="light"] .md-pre {
   overflow-x: auto;
 }
 
-/* --- wolai-style code block: header bar + code area --- */
+/* --- GitHub README-style code block --- */
 
 .wl-code {
+  position: relative;
   margin: 8px 0;
-  border-radius: 8px;
-  border: 0.5px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.035);
-  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid #30363d;
+  background: #0d1117;
+  transition: border-color 0.2s ease;
 }
 
-.wl-code-bar {
+.wl-code:hover {
+  border-color: #8b949e;
+}
+
+.wl-code-float {
+  position: absolute;
+  top: 6px;
+  right: 6px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 6px 3px 2px;
-  background: rgba(255, 255, 255, 0.05);
-  border-bottom: 0.5px solid rgba(255, 255, 255, 0.07);
+  gap: 4px;
+  z-index: 1;
+}
+
+/* align all three controls on the same baseline */
+.wl-code-float .wl-code-toggle,
+.wl-code-float .wl-code-copy {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.wl-code-float .wl-code-lang {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  line-height: 1;
+}
+
+/* language badge always visible, small and quiet */
+.wl-code-lang {
+  font-size: 10px;
+  font-weight: 600;
+  color: #8b949e;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(139, 148, 158, 0.12);
+  border: 0.5px solid rgba(139, 148, 158, 0.25);
   user-select: none;
 }
 
-.wl-code-collapsed .wl-code-bar {
-  border-bottom: none;
-}
-
-.wl-code-toggle {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: #8a92a3;
-  cursor: pointer;
-}
-
-.wl-code-toggle:hover {
-  background: rgba(255, 255, 255, 0.07);
-}
-
-.wl-code-title {
-  font-size: 12px;
-  color: #9aa2b2;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wl-code-lang {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #6b7280;
-  padding: 0 4px;
-}
-
+/* collapse + copy appear on hover */
+.wl-code-toggle,
 .wl-code-copy {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 5px;
-  background: transparent;
-  color: #8a92a3;
+  background: rgba(139, 148, 158, 0.15);
+  color: #8b949e;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 140ms ease;
+  transition: opacity 0.15s ease, background 0.15s ease;
 }
 
+.wl-code:hover .wl-code-toggle,
 .wl-code:hover .wl-code-copy,
-.wl-code-copy:focus-visible {
+.wl-code:focus-within .wl-code-toggle,
+.wl-code:focus-within .wl-code-copy,
+.wl-code-collapsed .wl-code-toggle {
   opacity: 1;
 }
 
+.wl-code-toggle:hover,
 .wl-code-copy:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: #e6e9ef;
+  background: rgba(139, 148, 158, 0.3);
+  color: #e6edf3;
+}
+
+.chat-favorite-active {
+  color: #f2cc60;
+}
+
+html[data-mantine-color-scheme="light"] .chat-favorite-active {
+  color: #bf8700;
+}
+
+/* Collapsed: keep the badge visible as a one-line summary */
+.wl-code-collapsed {
+  min-height: 34px;
 }
 
 .wl-code-pre {
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px 16px;
   overflow-x: auto;
   background: transparent;
 }
 
 .wl-code-body {
   font-family: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: #c9d2e0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #e6edf3;
+  background: transparent;
 }
 
 /* --- Fold / toggle block (wolai-style collapsible) --- */
@@ -1576,45 +1606,57 @@ html[data-mantine-color-scheme="light"] .wl-fold-body {
 
 .crepe-root .milkdown .milkdown-code-block {
   margin: 8px 0;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 0.5px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.035);
   padding: 0;
+  transition: border-color 0.2s ease;
   /* No overflow clipping: the language picker dropdown floats above the
      block and must not be cut off (it is position:absolute z-index 999). */
   overflow: visible;
 }
 
-.crepe-root .milkdown .milkdown-code-block .tools {
-  border-radius: 7px 7px 0 0;
+.crepe-root .milkdown .milkdown-code-block:hover {
+  border-color: rgba(139, 92, 246, 0.35);
 }
 
-/* wolai-style tools bar: collapse affordance + language + copy on the right */
+/* GitHub-style floating tools: language + copy, no full-width header bar */
 .crepe-root .milkdown .milkdown-code-block .tools {
+  position: absolute;
+  top: 6px;
+  right: 8px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 6px;
-  background: rgba(255, 255, 255, 0.05);
-  border-bottom: 0.5px solid rgba(255, 255, 255, 0.07);
-  min-height: 26px;
+  gap: 4px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  min-height: 0;
+  z-index: 5;
 }
 
 .crepe-root .milkdown .milkdown-code-block .tools .language-button {
-  border: none;
-  background: transparent;
-  color: #9aa2b2;
-  font-size: 11px;
-  font-weight: 600;
+  border: 0.5px solid rgba(99, 102, 241, 0.25);
+  background: rgba(99, 102, 241, 0.12);
+  color: #a5b4fc;
+  font-size: 10px;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 1px 4px;
-  border-radius: 5px;
+  letter-spacing: 0.05em;
+  padding: 4px 8px;
+  border-radius: 6px;
   cursor: pointer;
+  backdrop-filter: blur(8px);
 }
 
 .crepe-root .milkdown .milkdown-code-block .tools .language-button:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(99, 102, 241, 0.22);
+}
+
+.crepe-root .milkdown .milkdown-code-block .tools .language-picker {
+  top: 30px;
+  right: 0;
+  left: auto;
 }
 
 /* The language picker dropdown floats above the editor surface (Crepe sets
@@ -1658,14 +1700,15 @@ html[data-mantine-color-scheme="light"] .wl-fold-body {
 
 .crepe-root .milkdown .milkdown-code-block .tools .tools-button-group button {
   border: none;
-  background: transparent;
+  background: rgba(255, 255, 255, 0.06);
   color: #8a92a3;
   font-size: 12px;
-  padding: 2px 6px;
-  border-radius: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
   cursor: pointer;
   opacity: 0;
   transition: opacity 140ms ease;
+  backdrop-filter: blur(8px);
 }
 
 .crepe-root .milkdown .milkdown-code-block:hover .tools .tools-button-group button,
@@ -1680,7 +1723,7 @@ html[data-mantine-color-scheme="light"] .wl-fold-body {
 
 /* CodeMirror area blends into the block */
 .crepe-root .milkdown .milkdown-code-block .codemirror-host {
-  padding: 8px 4px 10px;
+  padding: 10px 4px 12px;
 }
 
 .crepe-root .milkdown .milkdown-code-block .cm-editor {
@@ -1735,27 +1778,103 @@ html[data-mantine-color-scheme="light"] .tool-input {
   color: #4a5a78;
 }
 
-/* Light-mode adaptations for the wolai-style blocks */
-html[data-mantine-color-scheme="light"] .wl-code {
-  border-color: rgba(30, 40, 60, 0.12);
-  background: rgba(250, 250, 252, 0.9);
-}
-
-html[data-mantine-color-scheme="light"] .wl-code-bar {
-  background: rgba(30, 40, 60, 0.04);
-  border-bottom-color: rgba(30, 40, 60, 0.08);
-}
-
-html[data-mantine-color-scheme="light"] .wl-code-body {
-  color: #2a3242;
-}
-
 html[data-mantine-color-scheme="light"] .oc-assistant > .md-body {
   color: #1c2230;
 }
 
+/* github-dark theme ships a dark .hljs background — kill it so the light
+   surface shows through */
+html[data-mantine-color-scheme="light"] .wl-code .hljs {
+  background: transparent;
+}
+
+/* Light-mode adaptations for the GitHub-style code blocks */
+html[data-mantine-color-scheme="light"] .wl-code {
+  border-color: #d0d7de;
+  background: #f6f8fa;
+}
+
+html[data-mantine-color-scheme="light"] .wl-code-body {
+  color: #24292f;
+}
+
+/* The block imports GitHub Dark's syntax palette; in light mode remap the
+   tokens to GitHub Light colors so contrast stays readable. */
+html[data-mantine-color-scheme="light"] .wl-code .hljs-doctag,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-keyword,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-meta .hljs-keyword,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-template-tag,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-template-variable,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-type,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-variable.language_ {
+  color: #cf222e;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-title,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-title.class_,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-title.class_.inherited__,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-title.function_ {
+  color: #8250df;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-attr,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-attribute,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-literal,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-meta,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-number,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-operator,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-variable,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-selector-attr,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-selector-class,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-selector-id {
+  color: #0550ae;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-regexp,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-string,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-meta .hljs-string {
+  color: #0a3069;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-built_in,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-symbol {
+  color: #953800;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-comment,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-code,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-formula {
+  color: #6e7781;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-name,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-quote,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-selector-tag,
+html[data-mantine-color-scheme="light"] .wl-code .hljs-selector-pseudo {
+  color: #116329;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-subst {
+  color: #24292f;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-section {
+  color: #1f6feb;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-bullet {
+  color: #eac54f;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-addition {
+  color: #1a7f37;
+  background-color: #dafbe1;
+}
+html[data-mantine-color-scheme="light"] .wl-code .hljs-deletion {
+  color: #cf222e;
+  background-color: #ffebe9;
+}
+
 html[data-mantine-color-scheme="light"] .wl-code-lang {
-  color: #8a94a6;
+  color: #57606a;
+  background: rgba(87, 96, 106, 0.1);
+  border-color: rgba(87, 96, 106, 0.2);
+}
+
+html[data-mantine-color-scheme="light"] .wl-code-toggle,
+html[data-mantine-color-scheme="light"] .wl-code-copy {
+  background: rgba(87, 96, 106, 0.12);
+  color: #57606a;
 }
 
 html[data-mantine-color-scheme="light"] .oc-tool-name {
@@ -1903,6 +2022,7 @@ html[data-mantine-color-scheme="light"] .crepe-root .milkdown .milkdown-code-blo
 }
 
 .doc-row:hover .doc-row-actions,
+.tree-row:hover .doc-row-actions,
 .doc-row-actions:focus-within {
   opacity: 1;
 }

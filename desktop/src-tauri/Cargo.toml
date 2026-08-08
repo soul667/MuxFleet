@@ -3,6 +3,7 @@ name = "muxfleet-desktop"
 version = "0.1.0"
 description = "MuxFleet desktop client"
 authors = ["MuxFleet"]
+license = "AGPL-3.0"
 edition = "2021"
 
 [lib]

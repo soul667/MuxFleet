@@ -18,6 +18,8 @@ export interface ManifestContributions {
   skills?: { id: string; title?: string; description?: string; body?: string }[];
   workTypes?: { id: string; title?: string }[];
   workTemplates?: { id: string; title: string; workType: string }[];
+  /** Adoptable pet species rendered in the workspace 3D scene. */
+  pets?: { id: string; title?: string; description?: string }[];
 }
 
 /** Declared identity, permissions and contributions of an extension. */
@@ -36,6 +38,17 @@ export interface ExtensionManifest {
 }
 
 export interface PanelDefinition {
+  id: string;
+  title: string;
+  component: ComponentType<{ workspaceName: string }>;
+}
+
+/**
+ * A dedicated extension interface (e.g. the Fonts manager) opened from the
+ * Extensions list in the sidebar. Rendered in the main content area, outside
+ * the workspace panel tabs.
+ */
+export interface ExtensionViewDefinition {
   id: string;
   title: string;
   component: ComponentType<{ workspaceName: string }>;
@@ -78,12 +91,39 @@ export interface WorkTemplateDefinition {
   workType: string;
 }
 
+/** Visual spec of an adoptable pet species (procedural, no external assets). */
+export interface PetSpec {
+  /** Primary fur/body color. */
+  color: string;
+  /** Accent color (ears, tail tip, belly). */
+  accent: string;
+  /** Secondary accent (eyes, paw pads). */
+  detail?: string;
+  /** Body shape: round (default) or egg. */
+  body?: "round" | "egg";
+  /** Extra features enabled for this species. */
+  features?: ("ears" | "tail" | "antenna" | "wings")[];
+  /** Optional one-word status blurb shown under the name, e.g. "mascot". */
+  blurb?: string;
+}
+
+/** An adoptable pet species contributed by an extension. */
+export interface PetDefinition {
+  id: string;
+  title: string;
+  description?: string;
+  spec: PetSpec;
+}
+
 /** Everything a package may register; returned by the manager registries. */
 export interface ExtensionContext {
   subscriptions: { add(disposable: Disposable): void };
   workspace: import("./workspaceApi").WorkspaceApi;
   panels: {
     register(def: Omit<PanelDefinition, "id"> & { id: string }): Disposable;
+  };
+  views: {
+    register(def: Omit<ExtensionViewDefinition, "id"> & { id: string }): Disposable;
   };
   commands: {
     register(def: Omit<CommandDefinition, "id"> & { id: string }): Disposable;
@@ -99,6 +139,9 @@ export interface ExtensionContext {
   };
   workTemplates: {
     register(def: Omit<WorkTemplateDefinition, "id"> & { id: string }): Disposable;
+  };
+  pets: {
+    register(def: Omit<PetDefinition, "id"> & { id: string }): Disposable;
   };
 }
 

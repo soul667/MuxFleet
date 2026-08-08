@@ -4,11 +4,9 @@
 
 import type { ExtensionContext, SkillDefinition } from "../../types";
 import { workspaceApi } from "../../workspaceApi";
-import { BoardView } from "../../../components/BoardView";
 import { ChatPane } from "../../../components/chat";
 import { DocumentPane } from "../../../components/DocumentPane";
 import { TaskList } from "../../../components/TaskList";
-import { FavoritesPanel } from "../../../components/FavoritesPanel";
 
 function DocsPanel() {
   return <DocumentPane />;
@@ -17,15 +15,6 @@ function DocsPanel() {
 function TasksPanel() {
   return <TaskList />;
 }
-
-function BoardPanel() {
-  return <BoardView />;
-}
-
-function FavoritesPanelWrapper() {
-  return <FavoritesPanel />;
-}
-
 
 function ChatPanel({ workspaceName }: { workspaceName: string }) {
   return <ChatPane name={workspaceName} />;
@@ -46,24 +35,16 @@ Do not start, stop or restart any task. Only read the selected task and
 write to the selected note.`;
 
 export function activateCore(context: ExtensionContext): void {
-  context.panels.register({ id: "tasks", title: "Tasks", component: TasksPanel });
   context.panels.register({ id: "docs", title: "Docs", component: DocsPanel });
-  context.panels.register({ id: "board", title: "Board", component: BoardPanel });
-  context.panels.register({
-    id: "favorites",
-    title: "Favorites",
-    component: FavoritesPanelWrapper,
-  });
   context.panels.register({ id: "chat", title: "Chat", component: ChatPanel });
+  context.panels.register({ id: "tasks", title: "Tasks", component: TasksPanel });
 
   const openPanel = (panelId: string) => () => {
     workspaceApi.setActivePanel(panelId);
   };
-  context.commands.register({ id: "open-tasks", title: "Open Tasks", category: "View", run: openPanel("core/tasks") });
   context.commands.register({ id: "open-docs", title: "Open Docs", category: "View", run: openPanel("core/docs") });
-  context.commands.register({ id: "open-board", title: "Open Board", category: "View", run: openPanel("core/board") });
   context.commands.register({ id: "open-chat", title: "Open Chat", category: "View", run: openPanel("core/chat") });
-  context.commands.register({ id: "open-favorites", title: "Open Favorites", category: "View", run: openPanel("core/favorites") });
+  context.commands.register({ id: "open-tasks", title: "Open Tasks", category: "View", run: openPanel("core/tasks") });
 
   context.blocks.register({
     id: "work-embed",

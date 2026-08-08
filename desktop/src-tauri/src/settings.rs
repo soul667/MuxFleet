@@ -39,6 +39,28 @@ pub struct Settings {
     /// Pinyin slash shortcuts: action id -> alias.
     #[serde(default)]
     pub shortcuts: std::collections::HashMap<String, String>,
+    /// SSH server config: alias -> user/port. The alias is the ssh target
+    /// used in workspace YAML `host` fields.
+    #[serde(default)]
+    pub servers: Vec<ServerConfig>,
+    /// Filter the OpenCode session selector to chats saved in this workspace.
+    #[serde(default)]
+    pub favorite_chats_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerConfig {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub user: String,
+    #[serde(default = "default_port")]
+    pub port: u16,
+}
+
+fn default_port() -> u16 {
+    22
 }
 
 fn default_task_view() -> String {
@@ -60,6 +82,8 @@ impl Default for Settings {
             task_view: default_task_view(),
             enabled_panels: Vec::new(),
             shortcuts: std::collections::HashMap::new(),
+            servers: Vec::new(),
+            favorite_chats_only: false,
         }
     }
 }
@@ -216,6 +240,7 @@ mod tests {
             "aiModel",
             "taskView",
             "enabledPanels",
+            "favoriteChatsOnly",
         ] {
             assert!(json.contains(key), "missing camelCase key {key} in {json}");
         }

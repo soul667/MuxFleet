@@ -239,19 +239,35 @@ pub fn local_agent_command() -> Vec<String> {
 }
 
 /// Build the remote agent command that runs over `ssh -T <alias> -- ...`.
+///
+/// The command is a bash one-liner so the desktop app does not depend on a
+/// specific Python toolchain on the target. It tries, in order:
+///   1. `uvx --from <pkg> muxfleet-agent serve --stdio`
+///   2. `uv tool run --from <pkg> muxfleet-agent serve --stdio`
+///   3. `pip3 install --user` the package, then `python3 -m muxfleet_agent`
+///      (covers hosts that only ship the system Python, e.g. a6000).
 pub fn ssh_agent_command(source: &str, version: &str) -> Vec<String> {
-    vec![
-        "~/.local/bin/uvx".into(),
-        "--from".into(),
-        format!("{source}@{version}"),
-        "muxfleet-agent".into(),
-        "serve".into(),
-        "--stdio".into(),
-    ]
+    // Pipe through bash -c so the fallback chain keeps a single ssh hop.
+    let script = format!(
+        r#"if command -v uvx >/dev/null 2>&1; then
+  uvx --from {source}@{version} muxfleet-agent serve --stdio
+elif command -v uv >/dev/null 2>&1; then
+  uv tool run --from {source}@{version} muxfleet-agent serve --stdio
+else
+  pip3 install --user --quiet "{source}@{version}" && python3 -m muxfleet_agent serve --stdio
+fi"#
+    );
+    vec!["bash".into(), "-lc".into(), script]
 }
 
-/// Build the full ssh argv for a remote control connection.
-pub fn ssh_control_argv(alias: &str, command: &[String]) -> Vec<String> {
+/// Build the full ssh argv for a remote control connection. `user` and `port`
+/// come from Settings → Servers; `ssh -p <port> <user>@<alias>`.
+pub fn ssh_control_argv(
+    alias: &str,
+    user: Option<&str>,
+    port: Option<u16>,
+    command: &[String],
+) -> Vec<String> {
     let mut argv = vec![
         "ssh".into(),
         "-T".into(),
@@ -261,9 +277,17 @@ pub fn ssh_control_argv(alias: &str, command: &[String]) -> Vec<String> {
         "ClearAllForwardings=yes".into(),
         "-o".into(),
         "ConnectTimeout=8".into(),
-        alias.into(),
-        "--".into(),
     ];
+    if let Some(port) = port {
+        argv.push("-p".into());
+        argv.push(port.to_string());
+    }
+    let target = match user {
+        Some(user) if !user.is_empty() => format!("{user}@{alias}"),
+        _ => alias.to_string(),
+    };
+    argv.push(target);
+    argv.push("--".into());
     argv.extend(command.iter().cloned());
     argv
 }

@@ -4,8 +4,19 @@ export type Provider = "opencode" | "codex" | "local";
 
 export interface ModelOption {
   value: string;
+  modelID: string;
   label: string;
   providerID?: string;
+  variants: string[];
+}
+
+export interface OpenCodeAgent {
+  name: string;
+  description?: string;
+  mode?: string;
+  hidden?: boolean | null;
+  model?: { modelID?: string; providerID?: string };
+  variant?: string | null;
 }
 
 export interface OpenCodeSession {
@@ -13,7 +24,7 @@ export interface OpenCodeSession {
   title?: string;
   slug?: string;
   agent?: string;
-  model?: { id?: string; providerID?: string };
+  model?: { id?: string; modelID?: string; providerID?: string; variant?: string };
 }
 
 export interface OpenCodePart {
@@ -58,4 +69,10 @@ export interface ChatHeaderData {
   models: ModelOption[];
   modelId: string;
   onModelChange: (id: string) => void;
+  agents: OpenCodeAgent[];
+  agentName: string;
+  onAgentChange: (name: string) => void;
+  variant: string;
+  variants: string[];
+  onVariantChange: (variant: string) => void;
 }
